@@ -6,16 +6,24 @@
 const { app, BrowserWindow, Menu, ipcMain, session, shell, clipboard, Notification } = require("electron");
 const path = require("path"), fs = require("fs"), os = require("os"), { spawn } = require("child_process");
 if (!app.requestSingleInstanceLock()) app.quit();
+// Tests only (never set on a real computer): no sound at all, answers from saved files, and a self-test.
+const TEST = process.env.TN_TEST === "1", FAKE = process.env.TN_FAKE_NET || "";
+if (TEST) { app.commandLine.appendSwitch("mute-audio"); app.commandLine.appendSwitch("disable-speech-api"); }
 let win = null;
 const VOICES_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/main/";
 const PIPER = process.env.TN_PIPER || path.join(process.resourcesPath || __dirname, "piper", process.platform === "win32" ? "piper.exe" : "piper");
 const voiceDir = () => path.join(app.getPath("userData"), "voices");
 app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 ipcMain.on("reader", e => { e.returnValue = app.accessibilitySupportEnabled; });
+ipcMain.on("test", e => { e.returnValue = TEST; });
 function event(data) { if (win && !win.isDestroyed()) win.webContents.send("host-event", data); }
 const safe = u => /^https:\/\/[^\s]+$/.test(String(u || "")) || /^http:\/\/[^\s]+$/.test(String(u || ""));
+const FAKES = [[/news\.google\.com\/rss\/search/, "google-local.xml"], [/news\.google\.com/, "google-world.xml"], [/bbci/, "bbc-world.xml"], [/theverge/, "verge.xml"],
+  [/open-meteo\.com\/v1\/forecast/, "forecast.json"], [/geocoding-api/, "geocode.json"], [/zippopotam/, "zip.json"], [/weather\.gov/, "nws-alerts.json"],
+  [/meteoalarm/, "meteoalarm-uk.xml"], [/nasstatus/, "faa.xml"], [/adsbdb/, "adsbdb.json"], [/adsb\.lol/, "adsblol.json"]];
 async function get(a) {
   if (!safe(a.url)) throw new Error("bad address");
+  if (FAKE) { const f = FAKES.find(x => x[0].test(a.url)); if (!f) throw new Error("offline"); return fs.readFileSync(path.join(FAKE, f[1]), "utf8"); }
   const r = await fetch(a.url, { headers: a.headers || {}, redirect: "follow", signal: AbortSignal.timeout(20000) });
   if (!r.ok) throw new Error("HTTP " + r.status);
   return await r.text();
@@ -64,6 +72,7 @@ async function synth(a) {
     p.stdin.end(text + "\n", "utf8");
   });
   const wav = fs.readFileSync(out); fs.unlink(out, () => {});
+  if (TEST) console.log("SELFTEST synth " + wav.length + " bytes");
   return { wav: wav.toString("base64") };
 }
 const methods = {
@@ -88,5 +97,8 @@ app.whenReady().then(() => {
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", e => e.preventDefault());
   win.loadFile(path.join(__dirname, "www", "index.html"));
+  if (TEST && process.env.TN_SELFTEST) win.webContents.on("did-finish-load", () => {
+    win.webContents.executeJavaScript("window.appSelfTest()").then(r => { console.log("SELFTEST " + r); app.quit(); }, e => { console.log("SELFTEST FAILED " + e); app.exit(1); });
+  });
 });
 app.on("window-all-closed", () => app.quit());

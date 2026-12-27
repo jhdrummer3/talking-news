@@ -5,5 +5,6 @@ contextBridge.exposeInMainWorld("AppHost", {
   platform: "windows",
   call: (method, args) => ipcRenderer.invoke("host", method, args),
   on: fn => ipcRenderer.on("host-event", (_e, data) => fn(data)),
-  screenReader: () => ipcRenderer.sendSync("reader")
+  screenReader: () => ipcRenderer.sendSync("reader"),
+  test: ipcRenderer.sendSync("test")
 });

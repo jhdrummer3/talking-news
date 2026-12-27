@@ -34,6 +34,8 @@ const WINDOWS = host.platform === "windows", ANDROID = host.platform === "androi
 let S, firstRun = false;
 try { const raw = localStorage.getItem(KEY); firstRun = !raw; S = TN.fixSettings(raw ? JSON.parse(raw).settings : null); } catch (e) { S = TN.fixSettings(null); firstRun = true; }
 if (firstRun) S.speech = !host.screenReader();
+const TEST = !!host.test;   // tests only: no sounds and no system voice
+if (TEST) { S.sounds = false; S.speech = false; }
 let lastShow = null;
 try { lastShow = JSON.parse(localStorage.getItem(KEY + ".show")); } catch (e) { lastShow = null; }
 function persist() { try { localStorage.setItem(KEY, JSON.stringify({ settings: S })); } catch (e) { /* full */ } }
@@ -70,6 +72,7 @@ const caster = (() => {
   const usePiper = () => WINDOWS && S.newscaster;
   function systemSay(text) {
     return new Promise(res => {
+      if (TEST) { setTimeout(res, 30); return; }
       if (ANDROID) { host.call("say", { text, rate: S.newsRate, voice: S.phoneVoice }).then(res, res); return; }
       if (!window.speechSynthesis) { setTimeout(res, 300); return; }
       const u = new SpeechSynthesisUtterance(text); u.rate = S.newsRate; u.lang = "en-US"; u.onend = res; u.onerror = res; speechSynthesis.speak(u);
@@ -466,6 +469,33 @@ document.addEventListener("keydown", ev => {
 window.appBack = () => { if (backFn) { backFn(); return true; } return false; };
 window.appPause = () => { if (player.busy()) player.toggle(); };
 host.on(ev => { if (ev && ev.type === "voice" && ev.text) $("status").textContent = ev.text; });
+
+// A self-test for the test build: goes through every page and plays part of the show.
+window.appSelfTest = async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const must = (ok, what) => { if (!ok) throw new Error(what); };
+  S.alertsAnyTime = false; restartWatch();
+  placePage(true); $("main").querySelector("input").value = "Austin, TX"; $("main").querySelector("button.main").click();
+  for (let i = 0; i < 100 && !document.querySelector("main h2"); i++) await wait(50);
+  const first = [...document.querySelectorAll("main button")].find(b => /Texas/.test(b.textContent)); must(first, "no place found"); first.click();
+  must(S.location && S.location.admin1 === "Texas", "place not saved");
+  S.flights = [{ code: "DL1354", label: "DL 1354" }]; S.airports = ["SFO"];
+  const realNow = Date.now; Date.now = () => Date.parse("2026-12-27T17:00:00Z");
+  try { await showPage(true); } finally { Date.now = realNow; }
+  must(pageId === "show" && player.parts().length > 8, "the show did not open");
+  const want = Number(window.TN_PARTS || 3);
+  for (let i = 0; i < 2400 && player.index() < want; i++) await wait(50);
+  must(player.index() >= want, "the newscaster did not get to part " + want + " (at " + player.index() + ")");
+  player.toggle(); must(player.state() === "paused", "pause"); player.toggle(); player.next(); player.prev();
+  must($("partTitle").textContent.length > 0, "no part title");
+  await weatherPage(); must(/Austin/.test(document.querySelector("h1").textContent), "weather page");
+  flightsPage(); $("main").querySelector("input").value = "Delta 1354"; $("main").querySelector("button.main").click();
+  for (let i = 0; i < 100 && /^\s*$/.test(document.querySelector(".card") ? document.querySelector(".card").textContent : ""); i++) await wait(50);
+  must(/Atlanta/.test(document.querySelector(".card").textContent), "flight lookup");
+  sourcesPage(); await settingsPage(); helpPage(); homePage();
+  must(localStorage.getItem(KEY), "settings not saved");
+  return "OK " + player.parts().length + " parts, voice " + (WINDOWS && S.newscaster ? "Piper" : "system");
+};
 
 applyLooks();
 restartWatch();
