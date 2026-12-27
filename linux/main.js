@@ -6,7 +6,8 @@ imports.gi.versions.Gtk = "3.0";
 imports.gi.versions.Gdk = "3.0";
 imports.gi.versions.Atk = "1.0";
 imports.gi.versions.Soup = "3.0";
-const { Gtk, Gdk, GLib, Gio, Atk, Soup } = imports.gi;
+imports.gi.versions.GdkPixbuf = "2.0";
+const { Gtk, Gdk, GLib, Gio, Atk, Soup, GdkPixbuf } = imports.gi;
 const System = imports.system;
 let Gst = null;
 try { imports.gi.versions.Gst = "1.0"; Gst = imports.gi.Gst; Gst.init(null); } catch (e) { Gst = null; }
@@ -20,6 +21,7 @@ const TEST_AUDIO = !!GLib.getenv("TN_TEST_AUDIO");    // tests: real newscaster,
 function readText(path) { const [, bytes] = GLib.file_get_contents(path); return new TextDecoder().decode(bytes); }
 const TN = (0, eval)(readText(GLib.build_filenamev([WWW, "news.js"])) + "\n;TN");
 const TNS = (0, eval)(readText(GLib.build_filenamev([WWW, "sounds.js"])) + "\n;TNS");
+const TNG = (0, eval)(readText(GLib.build_filenamev([WWW, "graphics.js"])) + "\n;TNG");
 const NAME = TN.NAME;
 
 // ---- Files --------------------------------------------------------------------------------------------
@@ -70,6 +72,39 @@ const net = {
   get: (url, headers) => send("GET", url, headers).then(r => { if (r.status < 200 || r.status >= 300) throw new Error("HTTP " + r.status); return r.text; }),
   post: (url, headers, body) => send("POST", url, headers, body)
 };
+// ---- Pictures for sighted people. Screen readers skip them; the words next to them say the same. ----
+function pixbufFrom(bytes, type, maxW, maxH) {
+  const loader = type ? GdkPixbuf.PixbufLoader.new_with_type(type) : new GdkPixbuf.PixbufLoader();
+  loader.write_bytes(new GLib.Bytes(bytes)); loader.close();
+  let pb = loader.get_pixbuf(); if (!pb) return null;
+  const w = pb.get_width(), h = pb.get_height(), k = Math.min(1, (maxW || w) / w, (maxH || h) / h);
+  if (k < 1) pb = pb.scale_simple(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), GdkPixbuf.InterpType.BILINEAR);
+  return pb;
+}
+function quietImage(pb) {
+  const img = pb ? Gtk.Image.new_from_pixbuf(pb) : new Gtk.Image();
+  img.set_halign(Gtk.Align.START);
+  const acc = img.get_accessible(); if (acc) { Atk.Object.prototype.set_role.call(acc, Atk.Role.FILLER); Atk.Object.prototype.set_name.call(acc, ""); }
+  return img;
+}
+function svgImage(svgText) {
+  try { return quietImage(pixbufFrom(new TextEncoder().encode(svgText), "svg")); } catch (e) { return quietImage(null); }
+}
+const photoCache = new Map();
+function photoBytes(url) {
+  if (!/^https:\/\/[^\s]+$/.test(url || "") || FAKE_NET) return Promise.resolve(null);
+  if (!photoCache.has(url)) {
+    photoCache.set(url, new Promise(res => {
+      const msg = Soup.Message.new("GET", url); if (!msg) { res(null); return; }
+      session.send_and_read_async(msg, GLib.PRIORITY_LOW, null, (s, r) => {
+        try { const b = s.send_and_read_finish(r), type = msg.get_response_headers().get_content_type()[0] || "";
+          res(msg.get_status() === 200 && /^image\/(jpeg|png|webp|gif)$/.test(type) && b.get_size() < 3e6 ? b.get_data() : null); } catch (e) { res(null); }
+      });
+    }));
+    if (photoCache.size > 40) photoCache.delete(photoCache.keys().next().value);
+  }
+  return photoCache.get(url);
+}
 // Saves a big download to a file, telling how far it has got.
 function download(url, path, progress) {
   return new Promise((resolve, reject) => {
@@ -243,7 +278,7 @@ class Win {
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), this.css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
     const outer = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL });
     this.stack = new Gtk.Stack({ vexpand: true });
-    this.statusLabel = new Gtk.Label({ label: "", wrap: true, xalign: 0, margin: 8, selectable: true });
+    this.statusLabel = new Gtk.Label({ label: "", wrap: true, xalign: 0, margin: 8, selectable: true, lines: 3, ellipsize: 3 /* END */ });
     this.statusLabel.get_style_context().add_class("status");
     outer.pack_start(this.stack, true, true, 0); outer.pack_start(this.statusLabel, false, false, 0);
     this.win.add(outer);
@@ -305,7 +340,9 @@ class Win {
     const colors = this.S.contrast
       ? "window, scrolledwindow, viewport, box, label { background: #000; color: #fff; } button, combobox button, entry { background: #000; color: #ffde00; border: 3px solid #ffde00; } button:focus, entry:focus { background: #ffde00; color: #000; } button label { background: transparent; color: inherit; } .card { border: 3px solid #fff; padding: 12px; }"
       : "window, viewport { background: #f3f6fb; color: #13233a; } button { background: #ffffff; border: 2px solid #1d4f91; border-radius: 12px; } button:focus { background: #e8f0ff; outline: 4px solid #c2410c; } .status { background: #dde7f7; } .card { background: #ffffff; border: 2px solid #1d4f91; border-radius: 16px; padding: 14px; } .sub { color: #46597a; } .main { background: #1d4f91; color: #fff; } .main label { color: #fff; }";
-    this.css.load_from_data(`* { font-size: ${size}px; } .title { font-size: ${size + 10}px; font-weight: bold; } .head { font-size: ${size + 5}px; font-weight: bold; margin-top: 10px; } button { padding: 8px; } .now { font-size: ${size + 3}px; font-weight: bold; } ${colors}`);
+    const secs = Object.keys(TNG.SECTION_COLORS).map(k => `.sec-${k} { border-color: ${TNG.SECTION_COLORS[k]}; }`).join(" ");
+    const extra = `.part { border-width: 4px; border-style: solid; border-radius: 16px; padding: 14px; } ${secs} .card.alerting, .part.alerting { background: ${this.S.contrast ? "#000" : "#fef2f2"}; border: 4px solid ${this.S.contrast ? "#ff4d4d" : "#b91c1c"}; } .temp { font-size: ${size * 2.4}px; font-weight: 800; } .day { border: 1px solid #94a3b8; border-radius: 10px; padding: 8px; } button.main { background: ${this.S.contrast ? "#ffde00" : "#1d4f91"}; } button.main label { color: ${this.S.contrast ? "#000" : "#fff"}; } button.main:focus { background: ${this.S.contrast ? "#fff" : "#123766"}; outline: 4px solid #c2410c; }`;
+    this.css.load_from_data(`* { font-size: ${size}px; } .title { font-size: ${size + 10}px; font-weight: bold; } .head { font-size: ${size + 5}px; font-weight: bold; margin-top: 10px; } button { padding: 8px; } .now { font-size: ${size + 3}px; font-weight: bold; } ${colors} ${extra}`);
   }
   entry(labelText, value, secret) {
     const box = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 4 }), e = new Gtk.Entry({ visibility: !secret, text: value || "" }), l = Gtk.Label.new_with_mnemonic(labelText);
@@ -326,6 +363,30 @@ class Win {
     combo.connect("changed", () => { fn(combo.get_active_id()); this.persist(); });
     box.pack_start(l, false, false, 0); box.pack_start(combo, false, false, 0); return box;
   }
+  weatherCard(w, big) {
+    const card = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 8 }); card.get_style_context().add_class("card");
+    const now = new Gtk.Box({ spacing: 14 });
+    now.pack_start(svgImage(TNG.weatherIcon(w.code, big ? 120 : 72)), false, false, 0);
+    const words = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL });
+    if (w.temp !== null) words.pack_start(this.label(w.temp + w.unit, "temp", true), false, false, 0);
+    words.pack_start(this.label(w.now, "", true), false, false, 0);
+    now.pack_start(words, true, true, 0); card.pack_start(now, false, false, 0);
+    const days = new Gtk.Box({ spacing: 8, homogeneous: true });
+    for (const d of w.days) {
+      const b = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 2 }); b.get_style_context().add_class("day");
+      const icon = svgImage(TNG.weatherIcon(d.code, big ? 64 : 44)); icon.set_halign(Gtk.Align.CENTER); b.pack_start(icon, false, false, 0);
+      b.pack_start(this.label(d.name + ": " + d.hi + "° / " + d.lo + "°", "", true), false, false, 0);
+      b.pack_start(this.label(d.words + (typeof d.rain === "number" && d.rain >= 10 ? ", " + d.rain + "% rain" : ""), "sub", true), false, false, 0);
+      days.pack_start(b, true, true, 0);
+    }
+    card.pack_start(days, false, false, 0);
+    return card;
+  }
+  weatherNow() {
+    const S = this.S; if (!S.location || !S.weather) return Promise.resolve(null);
+    if (this.wcache && Date.now() - this.wcache.time < 20 * 60000 && this.wcache.place === S.location.name) return Promise.resolve(this.wcache.w);
+    return net.get(TN.weatherUrl(S), { "User-Agent": TN.AGENT }).then(b => { const w = TN.weatherText(b, S); this.wcache = { time: Date.now(), place: S.location.name, w }; return w; }, () => null);
+  }
   // ---- Home
   homePage(note) {
     this.stopShow();
@@ -333,10 +394,16 @@ class Win {
     const by = S.ai ? (S.aiKey ? "Claude writes your show. This month: " + TN.money(TN.aiSpentThisMonth(S)) + " of your " + TN.money(S.aiLimit) + " limit." : "Claude is on, but there is no API key yet.") : "Free show: headlines and short summaries.";
     const play = this.button("_1. Play today's show", () => this.showPage(false), "Key 1 or Enter"); play.get_style_context().add_class("main");
     const fresh = this.lastShow && Date.now() - this.lastShow.time < 18 * 3600 * 1000 ? this.button("Make a _fresh show now", () => this.showPage(true)) : null;
-    this.page("home", NAME, [this.label(TN.dateText() + ". " + where + ".", "sub"), this.label(by, "sub"), play, fresh,
+    const banner = new Gtk.Box({ spacing: 14 }), btext = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL });
+    banner.pack_start(svgImage(TNG.logo(72)), false, false, 0);
+    btext.pack_start(this.label(TN.dateText() + ". " + where + ".", "sub"), false, false, 0); btext.pack_start(this.label(by, "sub"), false, false, 0);
+    banner.pack_start(btext, true, true, 0);
+    const wbox = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL });
+    this.page("home", NAME, [banner, wbox, play, fresh,
       this.button("_2. Weather and alerts", () => this.weatherPage(), "Key 2"), this.button("_3. Flights and airports", () => this.flightsPage(), "Key 3"),
       this.button("_4. News sources and sections", () => this.sourcesPage(), "Key 4"), this.button("_5. Settings", () => this.settingsPage(), "Key 5"),
       this.button("_Help", () => this.helpPage(), "F1"), this.button("_Quit", () => this.quit())], play);
+    this.weatherNow().then(w => { if (w && this.pageId === "home" && wbox.get_parent()) { wbox.pack_start(this.weatherCard(w, false), false, false, 0); wbox.show_all(); this.homeWeather = w; } });
     this.say((note ? note + " " : "") + NAME + ". " + TN.dateText() + ". Press Enter to play today's show. 2 weather, 3 flights, 4 news sources, 5 settings, F1 help.", true);
   }
   // ---- Place
@@ -389,16 +456,19 @@ class Win {
   playerPage() {
     const show = this.lastShow; this.parts = show.parts; this.index = 0;
     this.partPlace = this.label("", "sub", true); this.partTitle = this.label("", "now", true); this.partText = this.label("", "", true);
-    const card = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 6 }); card.get_style_context().add_class("card");
-    for (const w of [this.partPlace, this.partTitle, this.partText]) card.pack_start(w, false, false, 0);
+    const card = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 6 }); card.get_style_context().add_class("part"); this.partCard = card;
+    const head = new Gtk.Box({ spacing: 12 }); this.partTile = svgImage(TNG.tile("intro")); head.pack_start(this.partTile, false, false, 0); head.pack_start(this.partPlace, true, true, 0);
+    this.partBar = svgImage(TNG.progressBar(0, 1, 520)); this.partPic = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL });
+    for (const w of [head, this.partBar, this.partTitle, this.partPic, this.partText]) card.pack_start(w, false, false, 0);
     this.pauseBtn = this.button("Pause (Space)", () => this.toggle(), "Space"); this.pauseBtn.get_style_context().add_class("main");
     this.openBtn = this.button("_Open the story in my web browser (O)", () => this.openStory(), "Key O");
     const row = new Gtk.FlowBox({ selection_mode: Gtk.SelectionMode.NONE, max_children_per_line: 3, min_children_per_line: 2, homogeneous: true });
     for (const b of [this.button("_Previous (P)", () => this.prev(), "P or Left arrow"), this.button("_Next (N)", () => this.next(), "N or Right arrow"), this.button("_Read again (R)", () => this.again(), "Key R"),
       this.button("_Copy (C)", () => this.copyPart(), "Key C"), this.button("_Stop (S)", () => this.homePage("Show stopped."), "Key S or Escape")]) row.add(b);
+    const rowOf = (p, b) => { const r = new Gtk.Box({ spacing: 8 }); r.pack_start(svgImage(TNG.partTile(p, 30)), false, false, 0); r.pack_start(b, true, true, 0); return r; };
     this.partButtons = this.parts.map((p, i) => this.button((i + 1) + ". " + ((p.section && (!this.parts[i - 1] || this.parts[i - 1].section !== p.section)) ? TN.sectionName(p.section) + ": " : "") + p.title.replace(/_/g, "__"), () => this.startAt(i)));
     this.page("show", "Today's show", [show.note ? this.label(show.note, "sub", true) : null, card, this.pauseBtn, this.openBtn, row,
-      this.button("Make a _fresh show", () => { this.stopShow(); this.showPage(true); }), this.heading("All parts of the show")].concat(this.partButtons), this.pauseBtn, () => this.homePage("Show stopped."));
+      this.button("Make a _fresh show", () => { this.stopShow(); this.showPage(true); }), this.heading("All parts of the show")].concat(this.partButtons.map((b, i) => rowOf(this.parts[i], b))), this.pauseBtn, () => this.homePage("Show stopped."));
     this.status((show.by === "claude" ? "Written by Claude. " : "") + "Space pauses, N next, P previous, S stop.");
     this.startAt(0);
   }
@@ -411,6 +481,33 @@ class Win {
     this.partText.set_text(p.text); this.name(this.partText, p.text);
     this.pauseBtn.set_label(this.state === "paused" ? "Play (Space)" : "Pause (Space)"); this.name(this.pauseBtn, this.state === "paused" ? "Play" : "Pause");
     this.openBtn.set_sensitive(!!p.link);
+    this.showPictures(p);
+  }
+  showPictures(p) {
+    const swap = (old, svgText) => { const img = svgImage(svgText); const parent = old.get_parent(); if (!parent) return old; const pos = parent.get_children().indexOf(old); parent.remove(old); parent.pack_start(img, false, false, 0); parent.reorder_child(img, pos); img.show(); return img; };
+    this.partTile = swap(this.partTile, TNG.partTile(p, 48));
+    this.partBar = swap(this.partBar, TNG.progressBar(this.index + 1, this.parts.length, 520));
+    const ctx = this.partCard.get_style_context();
+    for (const c of ctx.list_classes()) if (/^sec-/.test(c) || c === "alerting") ctx.remove_class(c);
+    if (p.section) ctx.add_class("sec-" + p.section);
+    if (p.kind === "alert" && !/no weather alerts/.test(p.text)) ctx.add_class("alerting");
+    for (const c of this.partPic.get_children()) this.partPic.remove(c);
+    if (p.kind === "weather" && typeof p.code === "number") {
+      const r = new Gtk.Box({ spacing: 14 }); r.pack_start(svgImage(TNG.weatherIcon(p.code, 110)), false, false, 0);
+      if (typeof p.temp === "number") r.pack_start(this.label(p.temp + (p.unit || ""), "temp"), false, false, 0);
+      this.partPic.pack_start(r, false, false, 0);
+    } else if (p.kind === "flight" && (p.from || p.to)) this.partPic.pack_start(svgImage(TNG.flightPicture(p.from, p.to, p.progress, 520)), false, false, 0);
+    this.partPic.show_all();
+    if (p.image) {
+      const want = p.image, at = this.index;
+      photoBytes(want).then(bytes => {
+        if (!bytes || this.pageId !== "show" || this.index !== at) return;
+        let pb = null; try { pb = pixbufFrom(bytes, null, 560, 340); } catch (e) { pb = null; }
+        if (!pb) return;
+        for (const c of this.partPic.get_children()) this.partPic.remove(c);
+        this.partPic.pack_start(quietImage(pb), false, false, 0); this.partPic.show_all();
+      });
+    }
   }
   soundFor(i) {
     const p = this.parts[i], q = this.parts[i - 1]; if (!p) return;
@@ -474,12 +571,13 @@ class Win {
       const alertText = !TN.alertsSupported(S.location) ? "Weather alerts are not available for your country yet." : alerts ? TN.alertsSpeech(alerts) : "The weather alerts did not answer.";
       const full = (w ? w.speech : "The weather did not answer. Try again in a moment.") + " " + alertText;
       this.weatherSpeech = full;
+      const pictureCard = w ? this.weatherCard(w, true) : null;
       const card = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 6 }); card.get_style_context().add_class("card");
       (w ? w.lines : ["The weather did not answer."]).forEach((l, i) => card.pack_start(this.label(l, i === 0 ? "now" : "", true), false, false, 0));
-      const alertWidgets = alerts && alerts.length ? alerts.map(a => { const c = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 4 }); c.get_style_context().add_class("card");
+      const alertWidgets = alerts && alerts.length ? alerts.map(a => { const c = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 4 }); c.get_style_context().add_class("card"); c.get_style_context().add_class("alerting"); c.pack_start(svgImage(TNG.tile("alert", "#b91c1c", 48)), false, false, 0);
         c.pack_start(this.label(a.event + (a.until ? ", until " + a.until : ""), "now", true), false, false, 0); c.pack_start(this.label(a.text, "", true), false, false, 0); if (a.advice) c.pack_start(this.label(a.advice, "", true), false, false, 0); return c; }) : [this.label(alertText, "", true)];
       const read = this.button("_Read it again (R)", () => this.say(full, true), "Key R");
-      this.page("weather", "Weather for " + S.location.name, [card, this.heading("Weather alerts")].concat(alertWidgets, [read, this.button("_Change my place", () => this.placePage(false)), this.button("_Back", () => this.homePage())]), read, () => this.homePage());
+      this.page("weather", "Weather for " + S.location.name, [pictureCard, card, this.heading("Weather alerts")].concat(alertWidgets, [read, this.button("_Change my place", () => this.placePage(false)), this.button("_Back", () => this.homePage())]), read, () => this.homePage());
       if (alerts && alerts.length) this.sounds.play("alert");
       this.say(full, true);
     });
@@ -488,7 +586,7 @@ class Win {
   flightsPage(note) {
     const S = this.S;
     const [box, e] = this.entry("_Flight number, like Delta 1234 or UA 99:", "");
-    const result = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 6 });
+    const result = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 6 }); this.flightResult = result;
     const look = this.button("_Look it up", () => this.lookUp(e, result)); look.get_style_context().add_class("main");
     e.connect("activate", () => look.clicked());
     const followed = [];
@@ -516,6 +614,7 @@ class Win {
     this.say("Looking up " + f.label + ".", true);
     return TN.checkFlight(f, this.S, net).then(st => {
       for (const c of result.get_children()) result.remove(c);
+      if (st.fromCode || st.toCode) result.pack_start(svgImage(TNG.flightPicture(st.fromCode, st.toCode, st.progress, 520)), false, false, 0);
       result.pack_start(this.label(st.text, "now", true), false, false, 0);
       const following = this.S.flights.some(x => x.code === f.code);
       result.pack_start(this.button(following ? "Stop following this flight" : "Follow this flight: tell me when it takes off and lands", () => this.toggleFollow(f, st)), false, false, 0);
@@ -654,12 +753,21 @@ class Win {
 // A check for tests: open every page with the saved answers, make and play the show, then quit.
 async function selfTest(w) {
   const must = (ok, what) => { if (!ok) throw new Error(what); };
+  const shots = GLib.getenv("TN_SHOTS");
+  const pause = ms => new Promise(r => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => { r(); return false; }));
+  const shot = async name => {
+    if (!shots) return; await pause(400);
+    while (Gtk.events_pending()) Gtk.main_iteration();
+    const gw = w.win.get_window(), pb = Gdk.pixbuf_get_from_window(gw, 0, 0, gw.get_width(), gw.get_height());
+    if (pb) pb.savev(GLib.build_filenamev([shots, name + ".png"]), "png", [], []);
+  };
   w.S.alertsAnyTime = false; w.restartWatch();
   w.placePage(true);
   const box = new Gtk.Box(); await w.findPlace("Austin, TX", box, new Gtk.Entry());
   must(w.placeButtons && w.placeButtons.length > 0, "no places found"); w.placeButtons[0].clicked();
   must(w.S.location && w.S.location.admin1 === "Texas", "place not saved");
   w.S.flights = [{ code: "DL1354", label: "DL 1354" }]; w.S.airports = ["SFO"];
+  w.homePage(); for (let i = 0; i < 100 && !w.homeWeather; i++) await pause(100); must(w.homeWeather && (FAKE_NET ? w.homeWeather.temp === 56 : typeof w.homeWeather.temp === "number"), "home weather card"); await shot("1-home");
   const realNow = Date.now; Date.now = () => Date.parse("2026-12-27T17:00:00Z");
   try { await w.showPage(true); } finally { Date.now = realNow; }
   must(w.pageId === "show" && w.parts.length > 8, "the show did not open: " + w.pageId + " " + w.parts.length);
@@ -668,10 +776,15 @@ async function selfTest(w) {
   if (parts) { for (let i = 0; i < 6000 && w.index < parts; i++) await sleep(50); must(w.index >= parts, "the newscaster did not get to part " + parts); w.stopShow(); }
   else for (let i = 0; i < 400 && !w.finished; i++) await sleep(25);
   if (!parts) must(w.finished, "the show did not play to the end");
+  w.stopShow(); w.index = 1; w.render(); await shot("2-show-weather");
+  w.index = w.parts.findIndex(p => p.kind === "flight"); w.render(); await shot("3-show-flight");
+  w.index = w.parts.findIndex(p => p.section === "world"); w.render(); await shot("4-show-story");
   w.startAt(3); w.toggle(); must(w.state === "paused", "pause"); w.toggle(); w.next(); w.prev(); w.again(); w.copyPart(); w.openStory();
-  await w.weatherPage(); must(/Austin/.test(w.weatherSpeech || ""), "weather");
+  await w.weatherPage(); must(/Austin/.test(w.weatherSpeech || ""), "weather"); await shot("5-weather");
   w.flightsPage(); const e = new Gtk.Entry({ text: "Delta 1354" }), r = new Gtk.Box(); await w.lookUp(e, r);
-  must(w.lastFlight && w.lastFlight.state === "flying", "flight lookup");
+  must(w.lastFlight && (!FAKE_NET || w.lastFlight.state === "flying"), "flight lookup");
+  w.flightsPage(); await w.lookUp(new Gtk.Entry({ text: "Delta 1354" }), w.flightResult); await shot("6-flights");
+  w.S.contrast = true; w.applyStyle(); w.index = w.parts.findIndex(p => p.kind === "alert"); w.pageId = "x"; w.playerPage(); w.stopShow(); w.index = w.parts.findIndex(p => p.kind === "alert"); w.render(); await shot("7-contrast-alert"); w.S.contrast = false; w.applyStyle();
   await w.allDelays();
   w.sourcesPage(); w.settingsPage(); w.helpPage(); w.homePage();
   must(GLib.file_test(SETTINGS, GLib.FileTest.EXISTS), "settings not saved");

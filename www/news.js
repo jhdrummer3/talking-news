@@ -8,7 +8,7 @@
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
 "use strict";
 var TN = (function () {
-var VERSION = "1.0.0";
+var VERSION = "1.1.0";
 var NAME = "Talking News";
 var AGENT = "TalkingNews/" + VERSION + " (accessible news reader; github.com/sona-groop/talking-news)";
 var CLAUDE_MODEL = "claude-opus-5-5";
@@ -192,6 +192,13 @@ function attr(block, name, key) {
   var re = new RegExp("<" + name + "\\s[^>]*" + key + "=[\"']([^\"']*)[\"']", "i"), m = re.exec(block);
   return m ? decode(m[1]) : "";
 }
+// The story's picture, when the feed has one (for sighted people).
+function feedImage(it) {
+  var c = [attr(it, "media:thumbnail", "url"), attr(it, "media:content", "url"), /<enclosure[^>]*type=["']image/i.test(it) ? attr(it, "enclosure", "url") : ""];
+  var img = /<img[^>]+src=["']([^"']+)["']/i.exec(decode(it)); if (img) c.push(decode(img[1]));
+  for (var i = 0; i < c.length; i++) if (c[i] && /^https:\/\/[^\s"'<>]+$/.test(c[i]) && !/\.(mp4|mp3|m4a|webm)(\?|$)/i.test(c[i])) return c[i].replace(/^(https:\/\/ichef\.bbci\.co\.uk\/ace\/standard\/)240\//, "$1800/");
+  return "";
+}
 function parseFeed(xml, fallbackSource) {
   xml = String(xml || "");
   var out = [], items = xml.match(/<item[\s>][\s\S]*?<\/item>/gi) || xml.match(/<entry[\s>][\s\S]*?<\/entry>/gi) || [];
@@ -208,7 +215,7 @@ function parseFeed(xml, fallbackSource) {
     // Google's "summary" only repeats the title and the source.
     if (summary && (sameWords(summary, title) > 0.7 || summary.indexOf(title) === 0)) summary = "";
     summary = cut(summary.replace(/\s*(Continue reading|Read more|The post .* appeared first on .*)\.?.*$/i, ""), 320);
-    out.push({ title: title, source: source || "", summary: summary, link: isSafeLink(link) ? link : "", time: isNaN(when) ? 0 : when });
+    out.push({ title: title, source: source || "", summary: summary, link: isSafeLink(link) ? link : "", time: isNaN(when) ? 0 : when, image: feedImage(it) });
   });
   return out;
 }
@@ -340,6 +347,14 @@ function weatherText(body, s) {
     return t;
   };
   out.today = dayText(0, "Today"); out.tomorrow = dayText(1, "Tomorrow");
+  // For the pictures: the numbers behind the words.
+  out.unit = us ? "°F" : "°C"; out.temp = typeof c.temperature_2m === "number" ? r(c.temperature_2m) : null; out.code = c.weather_code;
+  out.feels = typeof c.apparent_temperature === "number" ? r(c.apparent_temperature) : null;
+  out.days = (day.time || []).slice(0, 3).map(function (t, i) {
+    var dd = new Date(t + "T12:00:00");
+    return { name: i === 0 ? "Today" : i === 1 ? "Tomorrow" : DAYS[dd.getDay()], code: day.weather_code[i], hi: r(day.temperature_2m_max[i]), lo: r(day.temperature_2m_min[i]),
+      rain: day.precipitation_probability_max ? day.precipitation_probability_max[i] : null, words: WMO[day.weather_code[i]] || "mixed weather" };
+  });
   if (day.sunset && day.sunset[0]) out.sun = "Sunrise at " + clock(day.sunrise[0]) + ", sunset at " + clock(day.sunset[0]) + ".";
   out.lines = [out.now, out.today, out.tomorrow, out.sun].filter(Boolean);
   out.speech = out.lines.join(" ");
@@ -437,6 +452,7 @@ function airportName(a) { if (!a) return "an unknown airport"; var c = a.municip
 function flightStatus(f, routeBody, liveBody, s) {
   var us = usesUS(s), out = { code: f.code, label: f.label, state: "unknown" };
   var route = null; try { route = JSON.parse(routeBody).response.flightroute; } catch (e) { route = null; }
+  if (route && route.origin && route.destination) { out.fromCode = route.origin.iata_code || ""; out.toCode = route.destination.iata_code || ""; }
   var ac = null; try { var l = JSON.parse(liveBody); ac = (l.ac || []).filter(function (a) { return typeof a.lat === "number"; })[0] || null; } catch (e) { ac = null; }
   var airline = route && route.airline ? route.airline.name : "", num = f.code.replace(/^[A-Z0-9]{2}(?=\d)/, "").replace(/^[A-Z]+/, "");
   out.name = (airline ? airline + " flight " + num : "Flight " + f.label);
@@ -453,6 +469,8 @@ function flightStatus(f, routeBody, liveBody, s) {
   var dist = to ? miles(ac.lat, ac.lon, to.latitude, to.longitude) : null;
   var dfrom = from ? miles(ac.lat, ac.lon, from.latitude, from.longitude) : null;
   out.distance = dist;
+  if (dist !== null && dfrom !== null) out.progress = dfrom / Math.max(1, dfrom + dist);
+  out.fromCode = from && from.iata_code || ""; out.toCode = to && to.iata_code || "";
   if (onGround) {
     out.state = dist !== null && dist < 15 ? "landed" : "ground";
     var at = dist !== null && dist < 15 ? to : dfrom !== null && dfrom < 15 ? from : null;
@@ -522,10 +540,10 @@ function freeShow(data, s, now) {
   now = now || new Date();
   var parts = [], place = s.location ? placeName(s.location) : "";
   parts.push({ kind: "intro", title: "Welcome", text: greeting(now) + ", and welcome to " + NAME + " for " + dateText(now) + (place ? ", for " + place : "") + "." });
-  if (data.weather) parts.push({ kind: "weather", title: "Weather", text: "First, the weather. " + data.weather.speech });
+  if (data.weather) parts.push({ kind: "weather", title: "Weather", text: "First, the weather. " + data.weather.speech, code: data.weather.code, temp: data.weather.temp, unit: data.weather.unit });
   if (data.alerts && data.alerts.length) data.alerts.forEach(function (a, i) { parts.push({ kind: "alert", title: "Weather alert: " + a.event, text: (i === 0 ? (data.alerts.length === 1 ? "There is a weather alert. " : "There are " + data.alerts.length + " weather alerts. ") : "") + alertSpeech(a) }); });
   else if (data.alerts) parts.push({ kind: "alert", title: "Weather alerts", text: "There are no weather alerts for your area." });
-  (data.flights || []).forEach(function (f) { parts.push({ kind: "flight", title: f.name, text: f.text }); });
+  (data.flights || []).forEach(function (f) { parts.push({ kind: "flight", title: f.name, text: f.text, from: f.fromCode || "", to: f.toCode || "", progress: typeof f.progress === "number" ? f.progress : null }); });
   if (data.airports && data.airports.length) parts.push({ kind: "airport", title: "Airport delays", text: data.airports.join(" ") });
   var count = 0;
   SECTION_IDS.forEach(function (id) {
@@ -533,7 +551,7 @@ function freeShow(data, s, now) {
     list.forEach(function (it, i) {
       count++;
       var lead = i === 0 ? (count === 1 ? "Now the news. " : "") + sectionName(id) + ". " : "";
-      parts.push({ kind: "story", section: id, title: it.title, source: it.source, text: lead + storyText(it, s.summaries), link: it.link });
+      parts.push({ kind: "story", section: id, title: it.title, source: it.source, text: lead + storyText(it, s.summaries), link: it.link, image: it.image || "" });
     });
   });
   if (!count) parts.push({ kind: "story", title: "No news", text: "I could not get any news right now. Check the internet connection and try again." });
@@ -587,7 +605,7 @@ function claudeShow(req, status, text) {
     var m = /^\[S(\d+)\]\s*/.exec(p), it = m ? req.ids["S" + m[1]] : null;
     var t = p.replace(/\[S\d+\]\s*/g, "");
     if (!t) return;
-    if (it) parts.push({ kind: "story", section: it.section, title: it.title, source: it.source, text: t, link: it.link });
+    if (it) parts.push({ kind: "story", section: it.section, title: it.title, source: it.source, text: t, link: it.link, image: it.image || "" });
     else parts.push({ kind: i === 0 ? "intro" : i === paras.length - 1 ? "outro" : "talk", title: i === 0 ? "Welcome" : i === paras.length - 1 ? "The end" : cut(t, 60), text: t });
   });
   if (parts.filter(function (p) { return p.kind === "story"; }).length === 0 && Object.keys(req.ids).length) throw new Error("Claude's show had no stories in it.");

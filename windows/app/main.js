@@ -75,12 +75,24 @@ async function synth(a) {
   if (TEST) console.log("SELFTEST synth " + wav.length + " bytes");
   return { wav: wav.toString("base64") };
 }
+// A story's photo, as a data address the window can show. Pictures only, at most 3 MB.
+async function image(a) {
+  if (!/^https:\/\/[^\s]+$/.test(String(a.url || ""))) throw new Error("bad address");
+  if (FAKE) return "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const r = await fetch(a.url, { redirect: "follow", headers: { "User-Agent": "TalkingNews/1.1" }, signal: AbortSignal.timeout(15000) });
+  const type = (r.headers.get("content-type") || "").split(";")[0].trim();
+  if (!r.ok || !/^image\/(jpeg|png|webp|gif)$/.test(type)) throw new Error("not a picture");
+  const buf = Buffer.from(await r.arrayBuffer()); if (buf.length > 3e6) throw new Error("too big");
+  return "data:" + type + ";base64," + buf.toString("base64");
+}
 const methods = {
-  get, post, synth,
+  get, post, synth, image,
   open: a => { if (safe(a.url)) shell.openExternal(a.url); return true; },
   copy: a => { clipboard.writeText(String(a.text || "")); return true; },
   notify: a => { if (win && !win.isFocused() && Notification.isSupported()) new Notification({ title: String(a.title || "Talking News"), body: String(a.text || "").slice(0, 250) }).show(); return true; },
-  quit: () => { app.quit(); return true; }
+  quit: () => { app.quit(); return true; },
+  // Tests only: a screenshot of the window.
+  shot: async a => { if (!TEST || !process.env.TN_SHOTS || !/^[\w-]+$/.test(a.name || "")) return false; const img = await win.webContents.capturePage(); fs.writeFileSync(path.join(process.env.TN_SHOTS, a.name + ".png"), img.toPNG()); return true; }
 };
 ipcMain.handle("host", (_e, method, args) => { const f = methods[method]; if (!f) throw new Error("unknown"); return f(args || {}); });
 if (process.platform === "win32") app.setAppUserModelId("org.sona.TalkingNews");

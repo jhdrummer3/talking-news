@@ -15,5 +15,5 @@ exec 3>"$T/displayno"; Xvfb -displayfd 3 -screen 0 1280x1024x24 -nolisten tcp >/
 for _ in $(seq 50); do [ -s "$T/displayno" ] && break; sleep 0.1; done
 D=":$(cat "$T/displayno")"; [ "$D" != ":0" ] || { echo "Refusing to use the real display"; exit 1; }
 env -i PATH="$PATH" HOME="$T/home" XDG_RUNTIME_DIR="$T/run" XDG_CONFIG_HOME="$T/home/.config" DISPLAY="$D" NO_AT_BRIDGE=1 \
-  TN_TEST=1 TN_SELFTEST=1 TN_FAKE_NET="$PWD/tests/fixtures" TN_PIPER="${TN_PIPER:?set TN_PIPER}" \
+  TN_TEST=1 TN_SELFTEST=1 TN_SHOTS="${TN_SHOTS:-}" TN_FAKE_NET="$PWD/tests/fixtures" TN_PIPER="${TN_PIPER:?set TN_PIPER}" \
   dbus-run-session -- timeout 300 electron --no-sandbox "$T/app" 2>&1 | grep -E 'SELFTEST' || echo "no self-test result"

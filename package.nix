@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Talking News. Copyright (C) 2026 Carol and Josh (jhdrummer3).
-{ lib, stdenv, gjs, gtk3, gobject-introspection, wrapGAppsHook3, gst_all_1, at-spi2-core, libsoup_3, glib-networking
+{ lib, stdenv, gjs, gtk3, gobject-introspection, wrapGAppsHook3, gst_all_1, at-spi2-core, libsoup_3, glib-networking, librsvg
 , gsettings-desktop-schemas, python3, espeak-ng, procps, piper-tts }:
 
 stdenv.mkDerivation {
   pname = "talking-news";
-  version = "1.0.0";
+  version = "1.1.0";
   src = lib.cleanSource ./.;
   nativeBuildInputs = [ wrapGAppsHook3 gobject-introspection ];
-  buildInputs = [ gjs gtk3 at-spi2-core libsoup_3 glib-networking gsettings-desktop-schemas
+  buildInputs = [ gjs gtk3 at-spi2-core libsoup_3 glib-networking librsvg gsettings-desktop-schemas
     gst_all_1.gstreamer gst_all_1.gst-plugins-base gst_all_1.gst-plugins-good ];
   dontBuild = true;
   installPhase = ''
     runHook preInstall
     d=$out/share/talking-news
     mkdir -p $d/www $d/linux $out/bin
-    cp www/news.js www/sounds.js $d/www/
+    cp www/news.js www/sounds.js www/graphics.js $d/www/
     cp linux/main.js linux/speak_helper.py linux/app_voices.py $d/linux/
     cat > $out/bin/talking-news <<SH
     #!${stdenv.shell}

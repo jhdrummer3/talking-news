@@ -193,5 +193,21 @@ const NOW_OF_FIXTURES = Date.parse("2026-12-27T17:00:00Z");
   await test("voices have download addresses", () => {
     for (const v of TN.VOICES) assert(/^https:\/\/huggingface\.co\/rhasspy\/piper-voices\/resolve\/main\/en\/en_(US|GB)\/[a-z_]+\/(medium|high)\/en_(US|GB)-[a-z_]+-(medium|high)\.onnx$/.test(TN.voiceUrl(v.id)), v.id);
   });
+  await test("pictures: story photos, weather numbers, flight progress", () => {
+    const b = TN.parseFeed(F("bbc-world.xml"), "BBC News");
+    assert(b.filter(x => /^https:\/\//.test(x.image)).length > 5, "BBC photos: " + b.slice(0, 3).map(x => x.image));
+    const v = TN.parseFeed(F("verge.xml"), "The Verge");
+    assert(v.some(x => /^https:\/\//.test(x.image)), "Verge photos");
+    assert(TN.parseFeed(F("google-local.xml")).every(x => x.image === "" || /^https:/.test(x.image)));
+    const w = TN.weatherText(F("forecast.json"), settings());
+    assert.strictEqual(w.temp, 56); assert.strictEqual(w.unit, "°F"); assert.strictEqual(w.days.length, 3);
+    assert.deepStrictEqual([w.days[0].name, w.days[0].hi, w.days[0].lo], ["Today", 63, 43]);
+    const st = TN.flightStatus({ code: "DL1354", label: "DL 1354" }, F("adsbdb.json"), F("adsblol.json"), settings());
+    assert(st.progress > 0 && st.progress < 1, "progress " + st.progress); assert.strictEqual(st.fromCode, "IAD"); assert.strictEqual(st.toCode, "ATL");
+    const G = require("../www/graphics.js");
+    for (const k of Object.keys(G.SECTION_COLORS)) assert(/^<svg [^>]*aria-hidden="true"/.test(G.tile(k)), k);
+    for (const c of [0, 2, 3, 45, 61, 73, 95]) assert(/<svg/.test(G.weatherIcon(c, 64)) && / width="64"/.test(G.weatherIcon(c, 64)), "weather " + c);
+    assert(/IAD/.test(G.flightPicture("IAD", "ATL", 0.7)) && /<text/.test(G.flightPicture("A<B", "C", null)) && !/A<B/.test(G.flightPicture("A<B", "C", null)));
+  });
   console.log(passed + " tests passed" + (process.exitCode ? ", some FAILED" : ""));
 })();

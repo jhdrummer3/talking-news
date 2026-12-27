@@ -115,6 +115,14 @@ const player = (() => {
     $("partPlace").textContent = "Part " + (index + 1) + " of " + parts.length + (p.section ? ", " + TN.sectionName(p.section) : "");
     $("pauseBtn").textContent = state === "paused" ? "Play (Space)" : "Pause (Space)";
     $("openBtn").hidden = !p.link;
+    $("partTile").innerHTML = TNG.partTile(p, 48); $("partCard").style.borderColor = TNG.colorFor(p);
+    $("partBar").innerHTML = TNG.progressBar(index + 1, parts.length, 520);
+    const box = $("partPic"); box.textContent = "";
+    if (p.kind === "weather" && typeof p.code === "number") box.appendChild(el("div", { cls: "wnow" }, [pic(TNG.weatherIcon(p.code, 110)), el("p", { cls: "temp", text: p.temp === null || p.temp === undefined ? "" : p.temp + (p.unit || "") })]));
+    else if (p.kind === "flight" && (p.from || p.to)) box.appendChild(pic(TNG.flightPicture(p.from, p.to, p.progress, 520), "wide"));
+    else if (p.kind === "alert" && !/no weather alerts/.test(p.text)) $("partCard").classList.add("alerting");
+    if (p.kind !== "alert" || /no weather alerts/.test(p.text)) $("partCard").classList.remove("alerting");
+    if (p.image) { const want = p.image; photo(want).then(src => { if (src && parts[index] && parts[index].image === want && $("partPic")) { $("partPic").textContent = ""; $("partPic").appendChild(el("img", { src, alt: "", cls: "photo" })); } }); }
     document.querySelectorAll("#partList button").forEach((b, i) => b.setAttribute("aria-current", i === index ? "true" : "false"));
   }
   function soundFor(i) {
@@ -192,6 +200,26 @@ function choose(label, options, value, fn) {
   return el("div", { cls: "entry" }, [el("label", { for: id, text: label }), s]);
 }
 function para(text, cls) { return el("p", { text, cls: cls || "" }); }
+// A picture for sighted people. Screen readers skip it; the words next to it say the same.
+function pic(svgText, cls) { const s = el("span", { cls: "pic " + (cls || ""), "aria-hidden": "true" }); s.innerHTML = svgText; return s; }
+const photos = new Map();
+function photo(url) {
+  if (!url || !/^https:\/\//.test(url) || host.platform === "web") return Promise.resolve(null);
+  if (!photos.has(url)) { photos.set(url, host.call("image", { url }).catch(() => null)); if (photos.size > 40) photos.delete(photos.keys().next().value); }
+  return photos.get(url);
+}
+let weatherCache = null;
+function weatherNow() {
+  if (!S.location || !S.weather) return Promise.resolve(null);
+  if (weatherCache && Date.now() - weatherCache.time < 20 * 60000 && weatherCache.place === S.location.name) return Promise.resolve(weatherCache.w);
+  return net.get(TN.weatherUrl(S), { "User-Agent": TN.AGENT }).then(b => { const w = TN.weatherText(b, S); weatherCache = { time: Date.now(), place: S.location.name, w }; return w; }, () => null);
+}
+function weatherCard(w, big) {
+  const days = el("div", { cls: "days" }, w.days.map(d => el("div", { cls: "day" }, [pic(TNG.weatherIcon(d.code, big ? 64 : 44)), el("p", { cls: "dayname", text: d.name }),
+    el("p", { text: d.hi + "° / " + d.lo + "°" }), el("p", { cls: "sub", text: d.words + (typeof d.rain === "number" && d.rain >= 10 ? ", " + d.rain + "% rain" : "") })])));
+  return el("div", { cls: "card weather" }, [el("div", { cls: "wnow" }, [pic(TNG.weatherIcon(w.code, big ? 120 : 72)),
+    el("div", {}, [el("p", { cls: "temp", text: w.temp === null ? "" : w.temp + w.unit }), el("p", { cls: "now", text: w.now })])]), days]);
+}
 
 // ---- Home ---------------------------------------------------------------------------------------------------
 function homePage(note) {
@@ -200,14 +228,17 @@ function homePage(note) {
   const where = S.location ? TN.placeName(S.location) : "No place chosen yet";
   const by = S.ai ? (S.aiKey ? "Claude writes your show. This month: " + TN.money(TN.aiSpentThisMonth(S)) + " of your " + TN.money(S.aiLimit) + " limit." : "Claude is on, but there is no API key yet.") : "Free show: headlines and short summaries.";
   const playB = btn("1. Play today's show", () => showPage(false), "main", "1 Enter");
+  const wbox = el("div", { id: "homeWeather" });
   page("home", TN.NAME, [
-    para(TN.dateText() + ". " + where + ".", "sub"), para(by, "sub"),
+    el("div", { cls: "banner" }, [pic(TNG.logo(72)), el("div", {}, [para(TN.dateText() + ". " + where + ".", "sub"), para(by, "sub")])]),
+    wbox,
     playB,
     lastShow && Date.now() - lastShow.time < 18 * 3600 * 1000 ? btn("Make a fresh show now", () => showPage(true)) : null,
     btn("2. Weather and alerts", weatherPage, "", "2"), btn("3. Flights and airports", flightsPage, "", "3"),
     btn("4. News sources and sections", sourcesPage, "", "4"), btn("5. Settings", settingsPage, "", "5"),
     btn("Help", helpPage, "", "F1"), WINDOWS ? btn("Quit", () => host.call("quit", {}), "", "Alt+F4") : null
   ], playB);
+  weatherNow().then(w => { if (w && wbox.isConnected && !wbox.firstChild) wbox.appendChild(weatherCard(w, false)); });
   say((note ? note + " " : "") + TN.NAME + ". " + TN.dateText() + ". Press Enter to play today's show. 2 weather, 3 flights, 4 news sources, 5 settings, F1 help.", true);
 }
 
@@ -256,11 +287,12 @@ async function showPage(fresh) {
   }
   player.load(lastShow.parts);
   const list = el("ul", { cls: "parts", id: "partList" });
-  lastShow.parts.forEach((p, i) => list.appendChild(el("li", {}, [btn((i + 1) + ". " + (p.section && (!lastShow.parts[i - 1] || lastShow.parts[i - 1].section !== p.section) ? TN.sectionName(p.section) + ": " : "") + p.title, () => player.start(i))])));
+  lastShow.parts.forEach((p, i) => list.appendChild(el("li", { cls: "partrow" }, [pic(TNG.partTile(p, 30)), btn((i + 1) + ". " + (p.section && (!lastShow.parts[i - 1] || lastShow.parts[i - 1].section !== p.section) ? TN.sectionName(p.section) + ": " : "") + p.title, () => player.start(i))])));
   const pause = el("button", { type: "button", id: "pauseBtn", text: "Pause (Space)", cls: "main", on: () => player.toggle() });
   page("show", "Today's show", [
     lastShow.note ? para(lastShow.note, "sub") : null,
-    el("div", { cls: "card", "aria-live": "off" }, [el("p", { id: "partPlace", cls: "sub" }), el("h2", { id: "partTitle" }), el("p", { id: "partText" })]),
+    el("div", { cls: "card part", id: "partCard", "aria-live": "off" }, [el("div", { cls: "parthead" }, [el("span", { id: "partTile", cls: "pic", "aria-hidden": "true" }), el("p", { id: "partPlace", cls: "sub" })]),
+      el("span", { id: "partBar", cls: "pic bar", "aria-hidden": "true" }), el("h2", { id: "partTitle" }), el("div", { id: "partPic", "aria-hidden": "true" }), el("p", { id: "partText" })]),
     pause,
     el("div", { cls: "row" }, [btn("Previous (P)", () => player.prev()), btn("Next (N)", () => player.next()), btn("Read again (R)", () => player.again()),
       el("button", { type: "button", id: "openBtn", text: "Open story (O)", on: openStory }), btn("Copy (C)", copyPart), btn("Stop (S)", () => homePage("Show stopped."))]),
@@ -291,8 +323,9 @@ async function weatherPage() {
   const read = btn("Read it again (R)", () => say(full, true));
   const full = (w ? w.speech : "The weather did not answer. Try again in a moment.") + " " + alertText;
   page("weather", "Weather for " + S.location.name, [
+    w ? weatherCard(w, true) : null,
     el("div", { cls: "card" }, (w ? w.lines : ["The weather did not answer."]).map((l, i) => el("p", { text: l, cls: i === 0 ? "now" : "" }))),
-    el("h2", { text: "Weather alerts" }), ...(alerts && alerts.length ? alerts.map(a => el("div", { cls: "card" }, [el("p", { cls: "now", text: a.event + (a.until ? ", until " + a.until : "") }), el("p", { text: a.text }), a.advice ? el("p", { text: a.advice }) : null])) : [para(alertText)]),
+    el("h2", { text: "Weather alerts" }), ...(alerts && alerts.length ? alerts.map(a => el("div", { cls: "card alerting" }, [pic(TNG.tile("alert", "#b91c1c", 48)), el("p", { cls: "now", text: a.event + (a.until ? ", until " + a.until : "") }), el("p", { text: a.text }), a.advice ? el("p", { text: a.advice }) : null])) : [para(alertText)]),
     read, btn("Change my place", () => placePage(false)), btn("Back", homePage)
   ], read, homePage);
   if (alerts && alerts.length) play("alert");
@@ -309,6 +342,7 @@ function flightsPage(note) {
     say("Looking up " + f.label + ".", true);
     const st = await TN.checkFlight(f, S, net);
     result.hidden = false; result.textContent = "";
+    if (st.fromCode || st.toCode) result.appendChild(pic(TNG.flightPicture(st.fromCode, st.toCode, st.progress, 520), "wide"));
     result.appendChild(el("p", { cls: "now", text: st.text }));
     const following = S.flights.some(x => x.code === f.code);
     result.appendChild(btn(following ? "Stop following this flight" : "Follow this flight: tell me when it takes off and lands", () => { toggleFollow(f, st); }));
@@ -480,18 +514,24 @@ window.appSelfTest = async () => {
   const first = [...document.querySelectorAll("main button")].find(b => /Texas/.test(b.textContent)); must(first, "no place found"); first.click();
   must(S.location && S.location.admin1 === "Texas", "place not saved");
   S.flights = [{ code: "DL1354", label: "DL 1354" }]; S.airports = ["SFO"];
+  const shot = async n => { await wait(500); await host.call("shot", { name: n }); };
+  homePage(); for (let i = 0; i < 60 && !document.querySelector("#homeWeather .card"); i++) await wait(50);
+  must(document.querySelector("#homeWeather .card"), "home weather card"); await shot("w1-home");
   const realNow = Date.now; Date.now = () => Date.parse("2026-12-27T17:00:00Z");
   try { await showPage(true); } finally { Date.now = realNow; }
   must(pageId === "show" && player.parts().length > 8, "the show did not open");
   const want = Number(window.TN_PARTS || 3);
   for (let i = 0; i < 2400 && player.index() < want; i++) await wait(50);
   must(player.index() >= want, "the newscaster did not get to part " + want + " (at " + player.index() + ")");
+  player.stop(); for (const k of ["weather", "flight", "alert"]) { const i = player.parts().findIndex(p => p.kind === k && !/no weather alerts/.test(p.text)); if (i >= 0) { player.start(i); player.stop(); await shot("w2-show-" + k); } }
+  { const i = player.parts().findIndex(p => p.section === "world"); player.start(i); player.stop(); await wait(600); await shot("w3-show-story"); }
+  player.start(3); await wait(200);
   player.toggle(); must(player.state() === "paused", "pause"); player.toggle(); player.next(); player.prev();
   must($("partTitle").textContent.length > 0, "no part title");
-  await weatherPage(); must(/Austin/.test(document.querySelector("h1").textContent), "weather page");
+  await weatherPage(); must(/Austin/.test(document.querySelector("h1").textContent), "weather page"); await shot("w4-weather");
   flightsPage(); $("main").querySelector("input").value = "Delta 1354"; $("main").querySelector("button.main").click();
   for (let i = 0; i < 100 && /^\s*$/.test(document.querySelector(".card") ? document.querySelector(".card").textContent : ""); i++) await wait(50);
-  must(/Atlanta/.test(document.querySelector(".card").textContent), "flight lookup");
+  must(/Atlanta/.test(document.querySelector(".card").textContent), "flight lookup"); await shot("w5-flights");
   sourcesPage(); await settingsPage(); helpPage(); homePage();
   must(localStorage.getItem(KEY), "settings not saved");
   return "OK " + player.parts().length + " parts, voice " + (WINDOWS && S.newscaster ? "Piper" : "system");

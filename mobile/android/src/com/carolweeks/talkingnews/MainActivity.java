@@ -176,6 +176,22 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         throw new IOException("too many redirects");
     }
 
+    /** A story's photo as a data address for the page. Pictures only, at most 3 MB. */
+    private static String image(String url) throws IOException {
+        if (url == null || !url.startsWith("https://") || url.contains(" ")) throw new IOException("bad address");
+        HttpURLConnection c = open(url, null);
+        try {
+            int code = c.getResponseCode();
+            String type = c.getContentType() == null ? "" : c.getContentType().split(";")[0].trim();
+            if (code != 200 || !type.matches("image/(jpeg|png|webp|gif)")) throw new IOException("not a picture");
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (InputStream in = c.getInputStream()) {
+                byte[] buf = new byte[16384]; int n; while ((n = in.read(buf)) > 0) { out.write(buf, 0, n); if (out.size() > 3_000_000) throw new IOException("too big"); }
+            }
+            return "data:" + type + ";base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+        } finally { c.disconnect(); }
+    }
+
     private static String post(String url, JSONObject headers, String body) throws Exception {
         if (!"https://api.anthropic.com/v1/messages".equals(url)) throw new IOException("not allowed");
         HttpURLConnection c = open(url, headers);
@@ -215,6 +231,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 try {
                     if ("get".equals(method)) reply(id, true, JSONObject.quote(get(a.optString("url"), a.optJSONObject("headers"))));
                     else if ("post".equals(method)) reply(id, true, post(a.optString("url"), a.optJSONObject("headers"), a.optString("body")));
+                    else if ("image".equals(method)) reply(id, true, JSONObject.quote(image(a.optString("url"))));
                     else reply(id, false, "unknown");
                 } catch (Exception e) { reply(id, false, String.valueOf(e.getMessage())); }
             });

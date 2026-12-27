@@ -61,8 +61,9 @@ gi_ok() {
   gjs -c 'imports.gi.versions.Gtk = "3.0"; imports.gi.Gtk; imports.gi.versions.Gst = "1.0"; imports.gi.Gst; imports.gi.versions.Soup = "3.0"; imports.gi.Soup;' >/dev/null 2>&1
 }
 tls_ok() { [ -n "$(ls /usr/lib*/gio/modules/libgiognutls.so /usr/lib/*/gio/modules/libgiognutls.so 2>/dev/null | head -1)" ]; }
+svg_ok() { gjs -c 'imports.gi.versions.GdkPixbuf = "2.0"; imports.gi.GdkPixbuf.PixbufLoader.new_with_type("svg");' >/dev/null 2>&1; }
 needs_packages() {
-  command -v gjs >/dev/null 2>&1 && gi_ok && tls_ok && command -v python3 >/dev/null 2>&1 && return 1
+  command -v gjs >/dev/null 2>&1 && gi_ok && tls_ok && svg_ok && command -v python3 >/dev/null 2>&1 && return 1
   return 0
 }
 # Install what it needs from the system's own packages, only when something is missing.
@@ -70,9 +71,9 @@ needs_packages() {
 if needs_packages; then
   family=$( [ -r /etc/os-release ] && . /etc/os-release; echo " ${ID:-} ${ID_LIKE:-} " )
   case $family in
-    *" arch "*) pm="pacman -Sy --needed --noconfirm"; pkgs="gjs gtk3 libsoup3 glib-networking gst-plugins-base gst-plugins-good python espeak-ng speech-dispatcher" ;;
-    *" debian "*|*" ubuntu "*) pm="apt-get install -y"; pkgs="gjs gir1.2-gtk-3.0 gir1.2-soup-3.0 glib-networking gir1.2-gstreamer-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good python3 espeak-ng speech-dispatcher" ;;
-    *" fedora "*|*" rhel "*) pm="dnf install -y"; pkgs="gjs gtk3 libsoup3 glib-networking gstreamer1-plugins-base gstreamer1-plugins-good python3 espeak-ng speech-dispatcher" ;;
+    *" arch "*) pm="pacman -Sy --needed --noconfirm"; pkgs="gjs gtk3 libsoup3 glib-networking librsvg gst-plugins-base gst-plugins-good python espeak-ng speech-dispatcher" ;;
+    *" debian "*|*" ubuntu "*) pm="apt-get install -y"; pkgs="gjs gir1.2-gtk-3.0 gir1.2-soup-3.0 glib-networking librsvg2-common gir1.2-gstreamer-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good python3 espeak-ng speech-dispatcher" ;;
+    *" fedora "*|*" rhel "*) pm="dnf install -y"; pkgs="gjs gtk3 libsoup3 glib-networking librsvg2 gstreamer1-plugins-base gstreamer1-plugins-good python3 espeak-ng speech-dispatcher" ;;
     *) pm="" ;;
   esac
   if [ -n "$pm" ]; then
@@ -101,13 +102,14 @@ if [ ${#missing[@]} -gt 0 ]; then
   say "On Arch: sudo pacman -S gjs gtk3 libsoup3 glib-networking gst-plugins-good python espeak-ng speech-dispatcher"
   die "install them, then run this script again."
 fi
+svg_ok || say "Note: the picture loader for drawings (librsvg) is missing, so the app shows no weather and section pictures."
 command -v espeak-ng >/dev/null || command -v spd-say >/dev/null || say "Note: no computer voice found. Install espeak-ng or speech-dispatcher to hear the app's short messages."
 
 D=$DATA/talking-news-program
 say "Installing into $D."
 rm -rf "$D.new"
 mkdir -p "$D.new/www" "$D.new/linux" "$BIN" "$DATA/applications" "$DATA/icons/hicolor/scalable/apps"
-cp "$SRC"/www/news.js "$SRC"/www/sounds.js "$D.new/www/"
+cp "$SRC"/www/news.js "$SRC"/www/sounds.js "$SRC"/www/graphics.js "$D.new/www/"
 cp "$SRC"/linux/main.js "$SRC"/linux/speak_helper.py "$SRC"/linux/app_voices.py "$D.new/linux/"
 cp "$SRC/LICENSE" "$D.new/"
 rm -rf "$D"; mv "$D.new" "$D"
