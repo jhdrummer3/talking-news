@@ -14,6 +14,6 @@ experimental-features = nix-command flakes"
 cd /tmp && tar xzf /dist/TalkingNews-Linux.tar.gz
 bash TalkingNews/scripts/build-linux.sh 2>&1 | grep -v "^copying\|^building\|^these\|^  /nix" | tail -4
 command -v talking-news || ls ~/.nix-profile/bin
-nix-shell -I nixpkgs=https://github.com/NixOS/nixpkgs/archive/nixos-unstable.tar.gz -p xvfb dbus --run "Xvfb :5 -nolisten tcp >/dev/null 2>&1 & sleep 3; DISPLAY=:5 NO_AT_BRIDGE=1 TN_SILENT=1 TN_SELFTEST=1 TN_FAKE_NET=/fixtures dbus-run-session -- talking-news 2>&1 | grep SELFTEST" 2>&1 | grep -v "^copying\|^these\|^  /nix" | tail -3
-echo "Piper in the Nix build: $(grep -o "TN_PIPER[^ ]*" $(readlink -f $(command -v talking-news)) | head -1)"
+nix-shell -I nixpkgs=https://github.com/NixOS/nixpkgs/archive/nixos-unstable.tar.gz -p xvfb dbus --run "Xvfb :5 -nolisten tcp >/dev/null 2>&1 & sleep 3; DISPLAY=:5 NO_AT_BRIDGE=1 TN_SILENT=1 TN_SELFTEST=1 TN_FAKE_NET=/fixtures dbus-run-session --config-file=\$(dirname \$(dirname \$(command -v dbus-daemon)))/share/dbus-1/session.conf -- talking-news 2>&1 | grep -v Gtk-WARNING | tail -8" 2>&1 | grep -v "^copying\|^these\|^  /nix\|^building\|^unpacking" | tail -12
+echo "Piper in the Nix build: $(grep -ao "piper-tts[^/]*/bin/piper" $(readlink -f $(command -v talking-news)) | head -1)"
 '

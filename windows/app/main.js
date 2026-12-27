@@ -83,6 +83,7 @@ const methods = {
   quit: () => { app.quit(); return true; }
 };
 ipcMain.handle("host", (_e, method, args) => { const f = methods[method]; if (!f) throw new Error("unknown"); return f(args || {}); });
+if (process.platform === "win32") app.setAppUserModelId("org.sona.TalkingNews");
 app.whenReady().then(() => {
   // The window itself loads only its own files; the news is fetched here, in main.
   session.defaultSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !/^(file|blob|data|devtools):/.test(d.url) }));
