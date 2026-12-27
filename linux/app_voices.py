@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Carol and Josh (jhdrummer3).
 """Voices shared by all the apps.
 
 Speaks with the voices in Speech Dispatcher, or with eSpeak NG when that is not running.

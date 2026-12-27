@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Carol and Josh (jhdrummer3).
 # Checks the real Piper newscaster voice on a hidden screen, in private folders.
 # All sound goes to a silent GStreamer sink and the app voice is off, so nothing is heard.
 # The spoken parts are kept as WAV files in the folder given (default /tmp/tn-voice).

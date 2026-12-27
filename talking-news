@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Carol and Josh (jhdrummer3).
 # Starts Talking News from this folder (the Linux download from GitHub).
 # If something it needs is missing, it first runs scripts/build-linux.sh, which
 # installs what is needed, adds the natural newscaster voice, and adds Talking News to the menu.

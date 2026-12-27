@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Carol and Josh (jhdrummer3).
 # Runs the Windows program (windows/app with www) under Electron on Linux, on a hidden
 # screen, in private folders, with all sound muted and the speech API turned off.
 # The newscaster is the Linux Piper (TN_PIPER). Answers come from tests/fixtures.

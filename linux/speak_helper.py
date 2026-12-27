@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Carol and Josh (jhdrummer3).
 # Talking News: speaks for the Linux app with the voice chosen for all your apps
 # (app_voices.py: Speech Dispatcher, or eSpeak NG). Used for short messages, and
 # for the show when the Piper newscaster voice is not there.
