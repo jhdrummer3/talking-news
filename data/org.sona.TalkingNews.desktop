@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Talking News
+Comment=Your daily news, weather, weather alerts and flight news, read aloud. For blind and sighted people.
+Exec=talking-news
+Icon=org.sona.TalkingNews
+Terminal=false
+Categories=Network;News;
+Keywords=news;weather;alerts;flights;radio;accessible;screen reader;
