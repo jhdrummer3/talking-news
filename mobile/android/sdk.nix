@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Carol and Josh (jhdrummer3).
 # The Android tools needed to build Talking News for Android.
 let
   pkgs = import <nixpkgs> {

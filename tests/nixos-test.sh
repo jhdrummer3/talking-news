@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Carol and Josh (jhdrummer3).
 # Tests the Linux download's Nix path in a private container with Nix (no nixpkgs channel):
 # the starter's installer builds Talking News with Nix and adds it to the profile,
 # then the installed app runs its self-test on a hidden screen inside the container.

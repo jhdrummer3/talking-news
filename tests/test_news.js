@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Carol and Josh (jhdrummer3).
 // Tests for the shared core (www/news.js), with real answers saved from each service.
 // Run: node tests/test_news.js        (no internet needed)
 "use strict";

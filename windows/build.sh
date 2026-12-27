@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Carol and Josh (jhdrummer3).
 # Build the Windows version on Linux:
 #   nix-shell -p curl unzip zip nsis librsvg imagemagick --run windows/build.sh
 # Makes windows/build/TalkingNews-Setup.exe and TalkingNews-Windows.zip, with the

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Carol and Josh (jhdrummer3).
 # Tests the Linux download in a private container (rootless Podman): unpack
 # TalkingNews-Linux.tar.gz as a normal user and start it. The starter installs
 # what is missing with the system's package manager (sudo), adds the Piper engine,
