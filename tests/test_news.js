@@ -209,5 +209,14 @@ const NOW_OF_FIXTURES = Date.parse("2026-12-27T17:00:00Z");
     for (const c of [0, 2, 3, 45, 61, 73, 95]) assert(/<svg/.test(G.weatherIcon(c, 64)) && / width="64"/.test(G.weatherIcon(c, 64)), "weather " + c);
     assert(/IAD/.test(G.flightPicture("IAD", "ATL", 0.7)) && /<text/.test(G.flightPicture("A<B", "C", null)) && !/A<B/.test(G.flightPicture("A<B", "C", null)));
   });
+  await test("button pictures fit the button's words", () => {
+    const G = require("../www/graphics.js");
+    const want = { "_1. Play today's show": "play", "Pause (Space)": "pause", "Previous (P)": "prev", "Next (N)": "next", "Read again (R)": "again", "Open story (O)": "open", "Copy (C)": "copy",
+      "Stop (S)": "stop", "Make a fresh show": "refresh", "2. Weather and alerts": "weather", "3. Flights and airports": "plane", "4. News sources and sections": "news", "5. Settings": "settings",
+      "Help": "help", "Quit": "quit", "Back": "back", "Cancel": "back", "Find my place": "search", "Look it up": "search", "Change my place": "pin", "Add this airport": "add",
+      "Remove SFO": "remove", "Stop following DL 1354": "remove", "Check DL 1354, Delta": "plane", "Airport delays across the United States now": "bell", "Hear the newscaster": "speaker", "Skip: no local news or weather": "skip" };
+    for (const k in want) assert.strictEqual(G.iconFor(k), want[k], k);
+    for (const n of Object.keys(G.BUTTON_ICONS)) assert(/currentColor/.test(G.buttonIcon(n)) && /#123456/.test(G.buttonIcon(n, "#123456")), n);
+  });
   console.log(passed + " tests passed" + (process.exitCode ? ", some FAILED" : ""));
 })();

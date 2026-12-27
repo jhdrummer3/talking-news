@@ -58,3 +58,10 @@ li.partrow button { flex: 1; }
 body.contrast .card.alerting { background: #000; border-color: #ff4d4d; }
 body.contrast .card.alerting .now { color: #ff8080; }
 body.contrast .day { background: #111; }
+/* Button pictures */
+button.withicon { display: flex; align-items: center; gap: 0.7rem; }
+.row button.withicon { justify-content: center; }
+.bicon { flex: none; color: var(--line); }
+button.main .bicon, button.main:focus-visible .bicon { color: #fff; }
+body.contrast .bicon { color: var(--line); }
+body.contrast button.main .bicon { color: #000; }

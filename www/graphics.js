@@ -93,6 +93,49 @@ function logo(size) {
     '<path d="M178 104q20 28 0 56M196 86q34 46 0 92" fill="none" stroke="#ffde00" stroke-width="12" stroke-linecap="round"/>').replace('width="256" height="256"', 'width="' + (size || 64) + '" height="' + (size || 64) + '"');
 }
 
-return { SECTION_COLORS: SECTION_COLORS, colorFor: colorFor, tile: tile, partTile: partTile, weatherKind: weatherKind, weatherIcon: weatherIcon, flightPicture: flightPicture, progressBar: progressBar, logo: logo };
+// ---- Small icons for the buttons. C is the color: "currentColor" on Windows and Android, so the
+// button's own text color is used; the Linux app gives a real color. -----------------------------------
+var BUTTON_ICONS = {
+  play: '<path d="M8 5l12 7-12 7z" fill="C"/>',
+  pause: '<path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="C"/>',
+  prev: '<path d="M6 5h2.5v14H6zM19 5L9 12l10 7z" fill="C"/>',
+  next: '<path d="M15.5 5H18v14h-2.5zM5 5l10 7-10 7z" fill="C"/>',
+  again: '<path d="M19 12a7 7 0 1 1-2.1-5" fill="none" stroke="C" stroke-width="2.4" stroke-linecap="round"/><path d="M20 3v6h-6z" fill="C"/>',
+  open: '<path d="M14 4h6v6M20 4l-9 9" fill="none" stroke="C" stroke-width="2.4" stroke-linecap="round"/><path d="M18 14v5H5V6h5" fill="none" stroke="C" stroke-width="2.4" stroke-linecap="round"/>',
+  copy: '<rect x="8" y="8" width="11" height="12" rx="2" fill="none" stroke="C" stroke-width="2.2"/><path d="M5 16V5a1 1 0 0 1 1-1h9" fill="none" stroke="C" stroke-width="2.2" stroke-linecap="round"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2" fill="C"/>',
+  refresh: '<path d="M5 12a7 7 0 0 1 12-5M19 12a7 7 0 0 1-12 5" fill="none" stroke="C" stroke-width="2.4" stroke-linecap="round"/><path d="M18 3v5h-5zM6 21v-5h5z" fill="C"/>',
+  weather: '<circle cx="9" cy="9" r="4" fill="C"/><path d="M7 20h10a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10 1.5A3.3 3.3 0 0 0 7 20z" fill="none" stroke="C" stroke-width="2.2"/>',
+  plane: '<path d="M11 2.5c.7 0 1.4 1 1.4 2.4v4.6L20 14v2l-7.6-2.2v4l2.2 1.7V21L11 20l-3.6 1v-1.5l2.2-1.7v-4L2 16v-2l7.6-4.5V4.9C9.6 3.5 10.3 2.5 11 2.5z" fill="C"/>',
+  news: '<rect x="3" y="4" width="15" height="16" rx="2" fill="none" stroke="C" stroke-width="2.2"/><path d="M6.5 8h8M6.5 12h8M6.5 16h5" stroke="C" stroke-width="2"/><path d="M18 8h3v10a2 2 0 0 1-2 2" fill="none" stroke="C" stroke-width="2.2"/>',
+  settings: '<circle cx="12" cy="12" r="3.2" fill="none" stroke="C" stroke-width="2.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="C" stroke-width="2.4" stroke-linecap="round"/>',
+  help: '<circle cx="12" cy="12" r="9.5" fill="none" stroke="C" stroke-width="2.2"/><path d="M9.2 9.3a2.9 2.9 0 1 1 4 2.7c-.8.4-1.2 1-1.2 1.9v.6" fill="none" stroke="C" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.6" r="1.3" fill="C"/>',
+  quit: '<path d="M10 4H5v16h5" fill="none" stroke="C" stroke-width="2.4" stroke-linecap="round"/><path d="M14 8l4 4-4 4M18 12H9" fill="none" stroke="C" stroke-width="2.4" stroke-linecap="round"/>',
+  back: '<path d="M15 5l-7 7 7 7" fill="none" stroke="C" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6" fill="none" stroke="C" stroke-width="2.4"/><path d="M15 15l5 5" stroke="C" stroke-width="2.8" stroke-linecap="round"/>',
+  pin: '<path d="M12 2.5a6.5 6.5 0 0 0-6.5 6.5c0 5 6.5 12.5 6.5 12.5S18.5 14 18.5 9A6.5 6.5 0 0 0 12 2.5z" fill="C"/><circle cx="12" cy="9" r="2.4" fill="#fff"/>',
+  add: '<circle cx="12" cy="12" r="9.5" fill="none" stroke="C" stroke-width="2.2"/><path d="M12 7.5v9M7.5 12h9" stroke="C" stroke-width="2.4" stroke-linecap="round"/>',
+  remove: '<circle cx="12" cy="12" r="9.5" fill="none" stroke="C" stroke-width="2.2"/><path d="M7.5 12h9" stroke="C" stroke-width="2.4" stroke-linecap="round"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z" fill="C"/><path d="M10 20a2 2 0 0 0 4 0" fill="none" stroke="C" stroke-width="2"/>',
+  speaker: '<path d="M4 9h4l5-4v14l-5-4H4z" fill="C"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="C" stroke-width="2.2" stroke-linecap="round"/>',
+  skip: '<path d="M5 6l7 6-7 6zM12 6l7 6-7 6z" fill="C"/>'
+};
+// Which icon fits a button, from its words.
+var ICON_RULES = [[/^Back\b|^Cancel/, "back"], [/^Pause/, "pause"], [/^Play\b|Play today's show/, "play"], [/^Previous/, "prev"], [/^Next/, "next"], [/^Read (it )?again/, "again"],
+  [/^Open/, "open"], [/^Copy/, "copy"], [/^Stop following|^Remove/, "remove"], [/^Stop\b/, "stop"], [/fresh show/i, "refresh"], [/Weather/, "weather"],
+  [/Flights?\b|^Check [A-Z0-9]{2} ?\d/, "plane"], [/Airport delays/, "bell"], [/News sources/, "news"], [/Settings/, "settings"], [/^Help/, "help"], [/^Quit/, "quit"],
+  [/^Look it up|^Find/, "search"], [/Change my place/, "pin"], [/^Add|^Follow/, "add"], [/^Hear the newscaster/, "speaker"], [/^Skip/, "skip"]];
+function iconFor(label) {
+  var t = String(label || "").replace(/_/g, "").replace(/^\d+\.\s*/, "");
+  for (var i = 0; i < ICON_RULES.length; i++) if (ICON_RULES[i][0].test(t)) return ICON_RULES[i][1];
+  return "";
+}
+function buttonIcon(name, color, size) {
+  if (!BUTTON_ICONS[name]) return "";
+  var c = color || "currentColor";
+  return svg(24, 24, BUTTON_ICONS[name].replace(/"C"/g, '"' + c + '"')).replace('width="24" height="24"', 'width="' + (size || 24) + '" height="' + (size || 24) + '"');
+}
+
+return { BUTTON_ICONS: BUTTON_ICONS, iconFor: iconFor, buttonIcon: buttonIcon, SECTION_COLORS: SECTION_COLORS, colorFor: colorFor, tile: tile, partTile: partTile, weatherKind: weatherKind, weatherIcon: weatherIcon, flightPicture: flightPicture, progressBar: progressBar, logo: logo };
 })();
 if (typeof module !== "undefined") module.exports = TNG;

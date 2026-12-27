@@ -303,12 +303,28 @@ class Win {
     if (desc) widget.set_tooltip_text(desc);
     return widget;
   }
-  button(label, fn, desc) {
-    const b = Gtk.Button.new_with_mnemonic(label);
-    b.get_child().set_line_wrap(true); b.get_child().set_xalign(0);
+  // A button with a small picture for sighted people. Screen readers hear only its words.
+  button(label, fn, desc, icon) {
+    const b = new Gtk.Button();
+    this.setButton(b, label, icon);
     b.connect("clicked", () => { this.sounds.play("click"); fn(); });
     return this.name(b, label.replace(/_(?!_)/g, "").replace(/__/g, "_"), desc);
   }
+  setButton(b, label, icon) {
+    const old = b.get_child(); if (old) b.remove(old);
+    const main = b.get_style_context().has_class("main");
+    const name = icon === undefined ? TNG.iconFor(label) : icon;
+    const l = Gtk.Label.new_with_mnemonic(label); l.set_line_wrap(true); l.set_xalign(0); l.set_mnemonic_widget(b);
+    b.tnLabel = label; b.tnIcon = icon;
+    if (name) {
+      const color = this.S.contrast ? (main ? "#000000" : "#ffde00") : (main ? "#ffffff" : "#1d4f91");
+      const box = new Gtk.Box({ spacing: 10 });
+      box.pack_start(svgImage(TNG.buttonIcon(name, color, 26)), false, false, 0); box.pack_start(l, true, true, 0);
+      b.add(box);
+    } else b.add(l);
+    b.show_all();
+  }
+  mainButton(b) { b.get_style_context().add_class("main"); this.setButton(b, b.tnLabel, b.tnIcon); return b; }
   label(text, cls, focusable) {
     const l = new Gtk.Label({ label: text, wrap: true, xalign: 0, selectable: !!focusable, can_focus: !!focusable });
     if (cls) for (const c of cls.split(" ")) l.get_style_context().add_class(c);
@@ -392,7 +408,7 @@ class Win {
     this.stopShow();
     const S = this.S, where = S.location ? TN.placeName(S.location) : "No place chosen yet";
     const by = S.ai ? (S.aiKey ? "Claude writes your show. This month: " + TN.money(TN.aiSpentThisMonth(S)) + " of your " + TN.money(S.aiLimit) + " limit." : "Claude is on, but there is no API key yet.") : "Free show: headlines and short summaries.";
-    const play = this.button("_1. Play today's show", () => this.showPage(false), "Key 1 or Enter"); play.get_style_context().add_class("main");
+    const play = this.mainButton(this.button("_1. Play today's show", () => this.showPage(false), "Key 1 or Enter"));
     const fresh = this.lastShow && Date.now() - this.lastShow.time < 18 * 3600 * 1000 ? this.button("Make a _fresh show now", () => this.showPage(true)) : null;
     const banner = new Gtk.Box({ spacing: 14 }), btext = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL });
     banner.pack_start(svgImage(TNG.logo(72)), false, false, 0);
@@ -410,8 +426,7 @@ class Win {
   placePage(first) {
     const [box, e] = this.entry("Your _town or city, or a United States zip code. You can add the state or country after a comma:", "");
     const results = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 6 });
-    const find = this.button("_Find my place", () => this.findPlace(e.get_text().trim(), results, e));
-    find.get_style_context().add_class("main");
+    const find = this.mainButton(this.button("_Find my place", () => this.findPlace(e.get_text().trim(), results, e)));
     e.connect("activate", () => find.clicked());
     this.page("place", first ? "Welcome to Talking News" : "Change my place", [
       this.label(first ? "Talking News reads you the news every day, with your local news, weather and weather alerts. First, where do you live?" : "Your place now: " + (this.S.location ? TN.placeName(this.S.location) : "none") + "."),
@@ -428,7 +443,7 @@ class Win {
       for (const c of results.get_children()) results.remove(c);
       if (!list.length) { this.sounds.play("error"); this.say("I could not find " + text + ". Try another spelling, or add the state or country after a comma.", true); return; }
       results.pack_start(this.heading("Which one is yours?"), false, false, 0);
-      const btns = list.map((p, i) => this.button((i + 1) + ". " + TN.placeName(p).replace(/_/g, "__"), () => { this.S.location = p; this.firstRun = false; this.persist(); this.sounds.play("ready"); this.homePage("Your place is " + TN.placeName(p) + "."); }));
+      const btns = list.map((p, i) => this.button((i + 1) + ". " + TN.placeName(p).replace(/_/g, "__"), () => { this.S.location = p; this.firstRun = false; this.persist(); this.sounds.play("ready"); this.homePage("Your place is " + TN.placeName(p) + "."); }, null, "pin"));
       for (const b of btns) results.pack_start(b, false, false, 0);
       results.show_all(); this.quiet = true; btns[0].grab_focus(); this.quiet = false;
       this.say("I found " + list.length + (list.length === 1 ? " place" : " places") + ". The first is " + TN.placeName(list[0]) + ". Choose yours.", true);
@@ -460,13 +475,13 @@ class Win {
     const head = new Gtk.Box({ spacing: 12 }); this.partTile = svgImage(TNG.tile("intro")); head.pack_start(this.partTile, false, false, 0); head.pack_start(this.partPlace, true, true, 0);
     this.partBar = svgImage(TNG.progressBar(0, 1, 520)); this.partPic = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL });
     for (const w of [head, this.partBar, this.partTitle, this.partPic, this.partText]) card.pack_start(w, false, false, 0);
-    this.pauseBtn = this.button("Pause (Space)", () => this.toggle(), "Space"); this.pauseBtn.get_style_context().add_class("main");
+    this.pauseBtn = this.mainButton(this.button("Pause (Space)", () => this.toggle(), "Space"));
     this.openBtn = this.button("_Open the story in my web browser (O)", () => this.openStory(), "Key O");
     const row = new Gtk.FlowBox({ selection_mode: Gtk.SelectionMode.NONE, max_children_per_line: 3, min_children_per_line: 2, homogeneous: true });
     for (const b of [this.button("_Previous (P)", () => this.prev(), "P or Left arrow"), this.button("_Next (N)", () => this.next(), "N or Right arrow"), this.button("_Read again (R)", () => this.again(), "Key R"),
       this.button("_Copy (C)", () => this.copyPart(), "Key C"), this.button("_Stop (S)", () => this.homePage("Show stopped."), "Key S or Escape")]) row.add(b);
     const rowOf = (p, b) => { const r = new Gtk.Box({ spacing: 8 }); r.pack_start(svgImage(TNG.partTile(p, 30)), false, false, 0); r.pack_start(b, true, true, 0); return r; };
-    this.partButtons = this.parts.map((p, i) => this.button((i + 1) + ". " + ((p.section && (!this.parts[i - 1] || this.parts[i - 1].section !== p.section)) ? TN.sectionName(p.section) + ": " : "") + p.title.replace(/_/g, "__"), () => this.startAt(i)));
+    this.partButtons = this.parts.map((p, i) => this.button((i + 1) + ". " + ((p.section && (!this.parts[i - 1] || this.parts[i - 1].section !== p.section)) ? TN.sectionName(p.section) + ": " : "") + p.title.replace(/_/g, "__"), () => this.startAt(i), null, ""));
     this.page("show", "Today's show", [show.note ? this.label(show.note, "sub", true) : null, card, this.pauseBtn, this.openBtn, row,
       this.button("Make a _fresh show", () => { this.stopShow(); this.showPage(true); }), this.heading("All parts of the show")].concat(this.partButtons.map((b, i) => rowOf(this.parts[i], b))), this.pauseBtn, () => this.homePage("Show stopped."));
     this.status((show.by === "claude" ? "Written by Claude. " : "") + "Space pauses, N next, P previous, S stop.");
@@ -479,7 +494,8 @@ class Win {
     this.partPlace.set_text(place); this.name(this.partPlace, place);
     this.partTitle.set_text(p.title); this.name(this.partTitle, p.title);
     this.partText.set_text(p.text); this.name(this.partText, p.text);
-    this.pauseBtn.set_label(this.state === "paused" ? "Play (Space)" : "Pause (Space)"); this.name(this.pauseBtn, this.state === "paused" ? "Play" : "Pause");
+    const want = this.state === "paused" ? "Play (Space)" : "Pause (Space)";
+    if (this.pauseBtn.tnLabel !== want) { this.setButton(this.pauseBtn, want); this.name(this.pauseBtn, this.state === "paused" ? "Play" : "Pause"); }
     this.openBtn.set_sensitive(!!p.link);
     this.showPictures(p);
   }
@@ -587,7 +603,7 @@ class Win {
     const S = this.S;
     const [box, e] = this.entry("_Flight number, like Delta 1234 or UA 99:", "");
     const result = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 6 }); this.flightResult = result;
-    const look = this.button("_Look it up", () => this.lookUp(e, result)); look.get_style_context().add_class("main");
+    const look = this.mainButton(this.button("_Look it up", () => this.lookUp(e, result)));
     e.connect("activate", () => look.clicked());
     const followed = [];
     for (const f of S.flights) {

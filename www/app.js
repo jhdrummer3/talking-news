@@ -113,7 +113,7 @@ const player = (() => {
     const p = parts[index]; if (!p) return;
     $("partTitle").textContent = p.title; $("partText").textContent = p.text;
     $("partPlace").textContent = "Part " + (index + 1) + " of " + parts.length + (p.section ? ", " + TN.sectionName(p.section) : "");
-    $("pauseBtn").textContent = state === "paused" ? "Play (Space)" : "Pause (Space)";
+    setLabel($("pauseBtn"), state === "paused" ? "Play (Space)" : "Pause (Space)");
     $("openBtn").hidden = !p.link;
     $("partTile").innerHTML = TNG.partTile(p, 48); $("partCard").style.borderColor = TNG.colorFor(p);
     $("partBar").innerHTML = TNG.progressBar(index + 1, parts.length, 520);
@@ -174,7 +174,19 @@ function el(tag, props, kids) {
   for (const c of kids || []) if (c) e.appendChild(c);
   return e;
 }
-function btn(label, fn, cls, key) { return el("button", { type: "button", text: label, cls: cls || "", on: () => { play("click"); fn(); }, "aria-keyshortcuts": key || null }); }
+// A button with a small picture for sighted people. Its name for screen readers is only its words.
+function btn(label, fn, cls, key, icon) {
+  const b = el("button", { type: "button", cls: (cls || "") + " withicon", on: () => { play("click"); fn(); } });
+  if (key) b.setAttribute("aria-keyshortcuts", key);
+  setLabel(b, label, icon);
+  return b;
+}
+function setLabel(b, label, icon) {
+  const name = icon === undefined ? TNG.iconFor(label) : icon;
+  b.textContent = "";
+  if (name) b.appendChild(pic(TNG.buttonIcon(name, null, 26), "bicon"));
+  b.appendChild(el("span", { text: label }));
+}
 function page(id, title, kids, focusEl, back) {
   pageId = id; backFn = back || null;
   const m = $("main"); m.textContent = "";
@@ -254,7 +266,7 @@ function placePage(first) {
       results.textContent = "";
       if (!list.length) { play("error"); say("I could not find " + text + ". Try another spelling, or add the state or country after a comma.", true); return; }
       results.appendChild(el("h2", { text: "Which one is yours?" }));
-      list.forEach((p, i) => results.appendChild(btn((i + 1) + ". " + TN.placeName(p) + (p.cc === "US" || !p.country ? "" : ""), () => { S.location = p; firstRun = false; persist(); play("ready"); homePage("Your place is " + TN.placeName(p) + "."); })));
+      list.forEach((p, i) => results.appendChild(btn((i + 1) + ". " + TN.placeName(p), () => { S.location = p; firstRun = false; persist(); play("ready"); homePage("Your place is " + TN.placeName(p) + "."); }, "", null, "pin")));
       results.querySelector("button").focus();
       say("I found " + list.length + (list.length === 1 ? " place" : " places") + ". The first is " + TN.placeName(list[0]) + ". Choose yours.", true);
     } catch (err) { play("error"); say("I could not look it up. Check the internet connection and try again.", true); }
@@ -287,15 +299,15 @@ async function showPage(fresh) {
   }
   player.load(lastShow.parts);
   const list = el("ul", { cls: "parts", id: "partList" });
-  lastShow.parts.forEach((p, i) => list.appendChild(el("li", { cls: "partrow" }, [pic(TNG.partTile(p, 30)), btn((i + 1) + ". " + (p.section && (!lastShow.parts[i - 1] || lastShow.parts[i - 1].section !== p.section) ? TN.sectionName(p.section) + ": " : "") + p.title, () => player.start(i))])));
-  const pause = el("button", { type: "button", id: "pauseBtn", text: "Pause (Space)", cls: "main", on: () => player.toggle() });
+  lastShow.parts.forEach((p, i) => list.appendChild(el("li", { cls: "partrow" }, [pic(TNG.partTile(p, 30)), btn((i + 1) + ". " + (p.section && (!lastShow.parts[i - 1] || lastShow.parts[i - 1].section !== p.section) ? TN.sectionName(p.section) + ": " : "") + p.title, () => player.start(i), "", null, "")])));
+  const pause = el("button", { type: "button", id: "pauseBtn", cls: "main withicon", on: () => player.toggle() }); setLabel(pause, "Pause (Space)");
   page("show", "Today's show", [
     lastShow.note ? para(lastShow.note, "sub") : null,
     el("div", { cls: "card part", id: "partCard", "aria-live": "off" }, [el("div", { cls: "parthead" }, [el("span", { id: "partTile", cls: "pic", "aria-hidden": "true" }), el("p", { id: "partPlace", cls: "sub" })]),
       el("span", { id: "partBar", cls: "pic bar", "aria-hidden": "true" }), el("h2", { id: "partTitle" }), el("div", { id: "partPic", "aria-hidden": "true" }), el("p", { id: "partText" })]),
     pause,
     el("div", { cls: "row" }, [btn("Previous (P)", () => player.prev()), btn("Next (N)", () => player.next()), btn("Read again (R)", () => player.again()),
-      el("button", { type: "button", id: "openBtn", text: "Open story (O)", on: openStory }), btn("Copy (C)", copyPart), btn("Stop (S)", () => homePage("Show stopped."))]),
+      (() => { const b = btn("Open story (O)", openStory); b.id = "openBtn"; return b; })(), btn("Copy (C)", copyPart), btn("Stop (S)", () => homePage("Show stopped."))]),
     btn("Make a fresh show", () => { player.stop(); showPage(true); }),
     el("h2", { text: "All parts of the show" }), list
   ], pause, () => homePage("Show stopped."));
