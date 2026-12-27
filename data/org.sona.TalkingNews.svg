@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Talking News</title>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#1d4f91"/>
+  <rect x="40" y="62" width="122" height="140" rx="12" fill="#ffffff"/>
+  <rect x="56" y="80" width="90" height="16" rx="4" fill="#1d4f91"/>
+  <rect x="56" y="108" width="90" height="9" rx="4" fill="#9fb6d8"/>
+  <rect x="56" y="126" width="90" height="9" rx="4" fill="#9fb6d8"/>
+  <rect x="56" y="144" width="64" height="9" rx="4" fill="#9fb6d8"/>
+  <rect x="56" y="162" width="78" height="9" rx="4" fill="#9fb6d8"/>
+  <rect x="56" y="180" width="52" height="9" rx="4" fill="#9fb6d8"/>
+  <path d="M178 104 q20 28 0 56" fill="none" stroke="#ffde00" stroke-width="12" stroke-linecap="round"/>
+  <path d="M196 86 q34 46 0 92" fill="none" stroke="#ffde00" stroke-width="12" stroke-linecap="round"/>
+</svg>

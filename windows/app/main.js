@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Talking News for Windows: shows the app (www) in a window that NVDA, JAWS and
+// Narrator can read, fetches the news for it, and runs the Piper newscaster voice.
+// Copyright (C) 2026 Carol and Josh (jhdrummer3).
+"use strict";
+const { app, BrowserWindow, Menu, ipcMain, session, shell, clipboard, Notification } = require("electron");
+const path = require("path"), fs = require("fs"), os = require("os"), { spawn } = require("child_process");
+if (!app.requestSingleInstanceLock()) app.quit();
+let win = null;
+const VOICES_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/main/";
+const PIPER = process.env.TN_PIPER || path.join(process.resourcesPath || __dirname, "piper", process.platform === "win32" ? "piper.exe" : "piper");
+const voiceDir = () => path.join(app.getPath("userData"), "voices");
+app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+ipcMain.on("reader", e => { e.returnValue = app.accessibilitySupportEnabled; });
+function event(data) { if (win && !win.isDestroyed()) win.webContents.send("host-event", data); }
+const safe = u => /^https:\/\/[^\s]+$/.test(String(u || "")) || /^http:\/\/[^\s]+$/.test(String(u || ""));
+async function get(a) {
+  if (!safe(a.url)) throw new Error("bad address");
+  const r = await fetch(a.url, { headers: a.headers || {}, redirect: "follow", signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return await r.text();
+}
+async function post(a) {
+  if (a.url !== "https://api.anthropic.com/v1/messages") throw new Error("not allowed");
+  const r = await fetch(a.url, { method: "POST", headers: a.headers || {}, body: a.body, signal: AbortSignal.timeout(180000) });
+  return { status: r.status, text: await r.text() };
+}
+// Download a Piper voice the first time it is needed.
+const downloading = {};
+function voiceId(v) { if (!/^[a-z]{2}_[A-Z]{2}-[a-z_]+-(x_low|low|medium|high)$/.test(v || "")) throw new Error("bad voice"); return v; }
+function voiceUrl(v) { const m = /^([a-z]{2})_([A-Z]{2})-(.+)-(x_low|low|medium|high)$/.exec(v); return VOICES_URL + m[1] + "/" + m[1] + "_" + m[2] + "/" + m[3] + "/" + m[4] + "/" + v + ".onnx"; }
+async function download(url, file, say) {
+  const r = await fetch(url, { redirect: "follow" }); if (!r.ok) throw new Error("HTTP " + r.status);
+  const total = Number(r.headers.get("content-length")) || 0, out = fs.createWriteStream(file + ".part"); let got = 0, told = 0;
+  for await (const chunk of r.body) {
+    out.write(chunk); got += chunk.length;
+    const pct = total ? Math.floor(got * 100 / total) : 0;
+    if (say && pct >= told + 25) { told = pct - pct % 25; event({ type: "voice", text: "Downloading the newscaster voice: " + told + " percent." }); }
+  }
+  await new Promise((res, rej) => out.end(err => err ? rej(err) : res()));
+  fs.renameSync(file + ".part", file);
+}
+async function voiceReady(v) {
+  v = voiceId(v); const dir = voiceDir(), model = path.join(dir, v + ".onnx");
+  if (fs.existsSync(model) && fs.existsSync(model + ".json")) return model;
+  if (!downloading[v]) downloading[v] = (async () => {
+    fs.mkdirSync(dir, { recursive: true });
+    event({ type: "voice", text: "Downloading the newscaster voice, about 60 megabytes. This happens only once." });
+    await download(voiceUrl(v) + ".json", model + ".json", false);
+    await download(voiceUrl(v), model, true);
+    event({ type: "voice", text: "The newscaster voice is ready." });
+    return model;
+  })().finally(() => { delete downloading[v]; });
+  return downloading[v];
+}
+async function synth(a) {
+  const model = await voiceReady(a.voice);
+  const text = String(a.text || "").replace(/\s+/g, " ").slice(0, 6000);
+  const out = path.join(os.tmpdir(), "talking-news-" + process.pid + "-" + Math.random().toString(36).slice(2) + ".wav");
+  const rate = Math.max(0.5, Math.min(2, Number(a.rate) || 1));
+  await new Promise((res, rej) => {
+    const p = spawn(PIPER, ["--model", model, "--output_file", out, "--length_scale", String(1 / rate), "--sentence_silence", "0.25"], { windowsHide: true, cwd: path.dirname(PIPER) });
+    p.on("error", rej); p.on("exit", code => code === 0 ? res() : rej(new Error("piper " + code)));
+    p.stdin.end(text + "\n", "utf8");
+  });
+  const wav = fs.readFileSync(out); fs.unlink(out, () => {});
+  return { wav: wav.toString("base64") };
+}
+const methods = {
+  get, post, synth,
+  open: a => { if (safe(a.url)) shell.openExternal(a.url); return true; },
+  copy: a => { clipboard.writeText(String(a.text || "")); return true; },
+  notify: a => { if (win && !win.isFocused() && Notification.isSupported()) new Notification({ title: String(a.title || "Talking News"), body: String(a.text || "").slice(0, 250) }).show(); return true; },
+  quit: () => { app.quit(); return true; }
+};
+ipcMain.handle("host", (_e, method, args) => { const f = methods[method]; if (!f) throw new Error("unknown"); return f(args || {}); });
+app.whenReady().then(() => {
+  // The window itself loads only its own files; the news is fetched here, in main.
+  session.defaultSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !/^(file|blob|data|devtools):/.test(d.url) }));
+  session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false));
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: "&File", submenu: [{ role: "quit", label: "E&xit" }] },
+    { role: "editMenu" },
+    { label: "&View", submenu: [{ role: "zoomIn" }, { role: "zoomOut" }, { role: "resetZoom" }, { role: "togglefullscreen" }] }
+  ]));
+  win = new BrowserWindow({ width: 1000, height: 800, title: "Talking News", icon: path.join(__dirname, "icon.ico"),
+    webPreferences: { preload: path.join(__dirname, "preload.js"), sandbox: true, contextIsolation: true, nodeIntegration: false } });
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", e => e.preventDefault());
+  win.loadFile(path.join(__dirname, "www", "index.html"));
+});
+app.on("window-all-closed", () => app.quit());

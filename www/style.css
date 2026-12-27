@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Talking News. Copyright (C) 2026 Carol and Josh (jhdrummer3). */
+:root { --bg: #f3f6fb; --fg: #13233a; --card: #ffffff; --line: #1d4f91; --focus: #e8f0ff; --ring: #c2410c; --soft: #46597a; }
+* { box-sizing: border-box; }
+html { font-size: 112.5%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif; line-height: 1.5; }
+body.big { font-size: 140%; }
+main { max-width: 52rem; margin: 0 auto; padding: 1rem 1rem 5rem; }
+h1 { font-size: 1.9rem; margin: 0.3rem 0 0.6rem; }
+h2 { font-size: 1.35rem; margin: 1.4rem 0 0.5rem; }
+h1:focus, h2:focus { outline: none; }
+p { margin: 0.4rem 0 0.8rem; }
+.sub { color: var(--soft); }
+button, .entry input, select { font: inherit; }
+button { display: block; width: 100%; text-align: left; margin: 0.45rem 0; padding: 0.8rem 1rem; background: var(--card); color: var(--fg); border: 2px solid var(--line); border-radius: 0.8rem; cursor: pointer; min-height: 3rem; }
+button:hover { background: var(--focus); }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 4px solid var(--ring); outline-offset: 2px; background: var(--focus); }
+button.main { font-weight: 700; font-size: 1.2rem; background: var(--line); color: #fff; }
+button.main:focus-visible { color: #fff; background: #123766; }
+button[aria-pressed="true"] { border-width: 4px; }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 0 0.6rem; }
+.row button { text-align: center; }
+.card { background: var(--card); border: 2px solid var(--line); border-radius: 1rem; padding: 1rem 1.2rem; margin: 0.8rem 0; }
+.card .now { font-size: 1.25rem; font-weight: 600; }
+.entry { margin: 0.8rem 0; }
+.entry label { display: block; font-weight: 600; margin-bottom: 0.3rem; }
+.entry input, select { width: 100%; padding: 0.7rem; border: 2px solid var(--line); border-radius: 0.6rem; background: #fff; color: var(--fg); }
+.check { display: flex; gap: 0.7rem; align-items: center; margin: 0.35rem 0; padding: 0.5rem 0.2rem; }
+.check input { width: 1.6rem; height: 1.6rem; flex: none; }
+ul.parts { list-style: none; padding: 0; margin: 0; }
+#status { position: fixed; bottom: 0; left: 0; right: 0; margin: 0; padding: 0.6rem 1rem; background: #dde7f7; border-top: 2px solid var(--line); min-height: 2.6rem; }
+body.contrast { --bg: #000; --fg: #fff; --card: #000; --line: #ffde00; --focus: #333; --ring: #00e5ff; --soft: #ddd; }
+body.contrast #status { background: #111; }
+body.contrast .entry input, body.contrast select { background: #000; color: #fff; }
+body.contrast button.main { background: #ffde00; color: #000; }
+@media (prefers-reduced-motion: no-preference) { button { transition: background 0.1s; } }
